@@ -7906,7 +7906,7 @@ ExtractPrevSessFromTail()
 
 	if [[ -s $r_session_tail_pathfile ]]; then
 		end_line=$(GetLogSessFinishLine "$old_session")
-		start_line=end_line+1		# Ensure an invalid condition, to be solved by the loop.
+		start_line=$(( end_line + 1 ))		# Ensure an invalid condition, to be solved by the loop.
 
 		while (( start_line >= end_line )); do
 			start_line=$(GetLogSessStartLine "$old_session")
@@ -9493,7 +9493,7 @@ ReportAllActionResults()
 		b=$(ConvertMillisecondsToSeconds "$b")
 		c=$(ConvertMillisecondsToSeconds "$c")
 
-		(( b > 0 )) && e=b+c+1			# Use last non-zero iteration of $datetime as beginning of last action, then add duration to it.
+		(( b > 0 )) && e=$(( b + c + 1 ))		# Use last non-zero iteration of $datetime as beginning of last action, then add duration to it.
 
 		if [[ $show_action_results_ok = true || $show_action_results_skipped = true || $show_action_results_failed = true || $show_action_results_zero = true ]]; then
 			{
