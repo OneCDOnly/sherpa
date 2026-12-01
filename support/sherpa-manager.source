@@ -1495,7 +1495,7 @@ DebugLogEnv()
 
 	SetQpkgArch
 
-	DebugQpkg detect architecture "$r_nas_qpkg_arch ($(DecodeQpkgArch $r_nas_qpkg_arch))"
+	DebugQpkg detect 'architecture shortcode' "$r_nas_qpkg_arch ($(DecodeQpkgArch $r_nas_qpkg_arch))"
 
 	a="date $(FormatPackageName Entware) installed"
 
@@ -4616,12 +4616,14 @@ IPKs:upgrade()
 		UpdateDirSizeProgress final
 
 		if (( z == 0 )); then
+			done_ok_count=$total_count			# They all succeeded.
 			NoteIpkAcAsOk "$(IPKs-ACupgrade-to:Array)" "$action"
 			DebugAsDone "$desc"
-			SaveActionResultMetrics ok '' "$total_count"
+			SaveActionResultMetrics ok '' "$done_ok_count"
 		else
+			done_fail_count=$total_count		# Assume they all failed (unlikely,but we don't know which ones failed).
 			NoteIpkAcAsEr "$(IPKs-ACupgrade-to:Array)" "$action"
-			SaveActionResultMetrics er "$z" "$total_count"
+			SaveActionResultMetrics er "$z" "$done_fail_count"
 		fi
 
 		[[ ${useropt_terse:=true} = false && ${useropt_verbose:=false} = false ]] && echo
@@ -4727,16 +4729,18 @@ IPKs:install()
 		UpdateDirSizeProgress final
 
 		if (( z == 0 )); then
+			done_ok_count=$total_count			# They all succeeded.
 			NoteIpkAcAsOk "$(IPKs-ACdownload-to:Array)" "$action"
 			DebugAsDone "$desc"
-			SaveActionResultMetrics ok '' "$total_count"
+			SaveActionResultMetrics ok '' "$done_ok_count"
 			HideKeystrokes
 			SetCapabilities
 
 			/bin/rm -f "$r_prev_ipk_list_pathfile.installing"
 		else
+			done_fail_count=$total_count		# Assume they all failed (unlikely,but we don't know which ones failed).
 			NoteIpkAcAsEr "$(IPKs-ACdownload-to:Array)" "$action"
-			SaveActionResultMetrics er "$z" "$total_count"
+			SaveActionResultMetrics er "$z" "$done_fail_count"
 
 			if [[ -s $r_prev_ipk_list_pathfile.installing ]]; then
 				/bin/mv -f "$r_prev_ipk_list_pathfile.installing" "$r_prev_ipk_list_pathfile.install.failed"
