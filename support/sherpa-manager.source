@@ -1495,7 +1495,7 @@ DebugLogEnv()
 
 	SetQpkgArch
 
-	DebugQpkg detect architecture "$r_nas_qpkg_arch ($(DecodeQpkgArch $r_nas_qpkg_arch))"
+	DebugQpkg detect 'architecture shortcode' "$r_nas_qpkg_arch ($(DecodeQpkgArch $r_nas_qpkg_arch))"
 
 	a="date $(FormatPackageName Entware) installed"
 
