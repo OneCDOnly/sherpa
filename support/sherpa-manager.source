@@ -1630,6 +1630,7 @@ CheckTasks()
 	local build_extended_states
 	local group
 	local installed_version
+	local log_pathfile
 	local state
 	local target_packages
 
@@ -1638,6 +1639,7 @@ CheckTasks()
 	build_extended_states=false		# These cannot be found in `/etc/config/qpkg.conf`
 	group=''
 	installed_version=''
+	log_pathfile=''
 	state=''
 	target_packages=''
 
@@ -1731,6 +1733,10 @@ CheckTasks()
 		fi
 
 		# Decide if specific IPKs should be uninstalled/downgraded.
+
+		log_pathfile=$r_log_path/ipks.$r_update_log_file
+
+		Executer "$r_opkg_cmd update" "$log_pathfile" log:failure-only	# TODO: limit this to no more than once per hour.
 
 		SetQpkgArch
 
