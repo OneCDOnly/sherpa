@@ -5,7 +5,7 @@
 #	$2 (optional) = 'nocheck' : skip code syntax check. Default is to perform syntax check before committing.
 
 this_path=$PWD
-. $HOME/scripts/nas/sherpa/support/environment.sourced || exit
+source $HOME/scripts/nas/sherpa/support/environment.sourced || exit
 
 [[ -e $objects_file ]] && rm -f "$objects_file"
 [[ -e $management_file ]] && rm -f "$management_file"
