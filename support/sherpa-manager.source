@@ -50,7 +50,8 @@ Init()
 	SetTraps
 	HideCursor
 	HideKeystrokes
-	SetCMDs
+	CreateCmdLinks
+	SetCmds
 	PrepareConsts
 	PrepareDefaults
 
@@ -302,7 +303,7 @@ PrepareConsts()
 
 	# Various.
 
-		printf -v r_chars_tab '\t'		# QTS BusyBox 1.01 `sed` interprets '\t' literally, so put it in a variable instead.
+		printf -v r_chars_tab '\t'		# QTS BusyBox v1.01 `sed` interprets '\t' literally, so put it in a variable instead.
 		r_cert_db_pathfile=/etc/config/nas_sign_qpkg.db
 		r_entware_packages_last_updated=20261106
 		r_file_change_threshold_minutes=60
@@ -617,7 +618,7 @@ PrepareConsts()
 
 		# Compound.
 
-			r_ani_width=${r_ani_chars[0]}							# Use first element as animation character width. QTS BusyBox 1.01 doesn't support `wc -m`  so can't measure width.
+			r_ani_width=${r_ani_chars[0]}							# Use first element as animation character width. QTS BusyBox v1.01 doesn't support `wc -m`  so can't measure width.
 			r_ani_total_frames=${#r_ani_chars[@]}					# Total animation frames. A frame is one or-more characters.
 				r_ani_last_frame=$r_ani_total_frames				# Complete animation at this array element (option base 1).
 
@@ -755,90 +756,112 @@ PrepareDefaults()
 
 	}
 
-SetCMDs()
+CreateCmdLinks()
 	{
+
+	# Create command symlinks.
+
+	local a
+	local awk_pathfile
+	local gawk_pathfile
+
+	a=$(GetQpkgInstalledPath sherpa)/bin
+
+	[[ -d $a ]] || return
+
+	# An exception for `gawk` -> `awk`.
+
+	awk_pathfile=$a/awk
+	gawk_pathfile=$a/gwk
+
+	[[ -e $gawk_pathfile && ! -e $awk_pathfile ]] && /bin/ln -sf $gawk_pathfile $awk_pathfile
+
+	# KLUDGEs for QTS wackiness.
+
+	[[ ! -x /bin/less ]] && /bin/ln -sf /bin/busybox /bin/less			# `/bin/less` isn't always there in QTS.
+	[[ ! -x /usr/bin/sort ]] && /bin/ln -sf /bin/busybox /usr/bin/sort	# `/usr/bin/sort` randomly disappears from QTS.
+
+	}
+
+SetCmds()
+	{
+
+	# Set command variables.
+
+	local -a cmds
+	local -a paths
+	local cmd
+	local cmdname
+	local path
+	local target
+
+	cmd=''
+	cmdname=''
+	cmds=()
+	path=''
+	paths=()
+	target=''
+
+	# Opportunistically-pick Entware binaries.
+
+	# Don't include basic commands (OS versions are OK): cat, cp, cut, head, ls, rmdir, sudo, tail, ln, mkdir, mknod, mktemp, mv, rm, sh, touch, tr, uniq, which
+	# Don't include QNAP external commands (only one copy of these anyway): qpkg_cli, qpkg_service, getcfg, hal_app, rmcfg, setcfg
+	# Don't include external commands (OS versions are OK): openssl, python2
+
+	cmds=(7z awk basename curl date dd df dirname du find free grep ldd less md5sum more nice ping ps readlink renice screen sed sha1sum sort stat tar tee timeout uname unzip wc)
+
+	# Command assignment order-of-preference: QPKG GNU -> Entware GNU -> OS -> user.
+
+	paths=($(GetQpkgInstalledPath sherpa)/bin /opt/bin /bin /sbin /usr/bin /usr/sbin /usr/local/bin /usr/local/sbin)
+
+	for cmd in "${cmds[@]}"; do
+		cmdname=c_${cmd}
+		printf -v "$cmdname" '%s' undefined
+
+		for path in "${paths[@]}"; do
+			target=$path/$cmd
+
+			[[ -e $target && -x $target ]] || continue
+			printf -v "$cmdname" '%s' "$target"
+
+			break
+		done
+
+		if [[ -z ${!cmdname+x} ]]; then
+			case $cmd in
+				nice|timeout)	# Optional, unimportant.
+					: #printf -v "$cmdname" '%s' undefined
+					;;
+				*)
+					IsCriticalFile "$cmd" || return
+			esac
+		fi
+	done
+
+#	for cmd in "${cmds[@]}"; do
+#		cmdname=c_${cmd}
+#
+#		if [[ -n ${!cmdname+x} ]]; then
+#			echo "cmd: '$cmdname', path: '${!cmdname}'"
+#		else
+#			echo "cmd: '$cmdname', path: 'undefined'"
+#		fi
+#	done
+#
+#	exit
 
 	# Cherry-pick Entware binaries.
 
 		# Simple.
 
-			r_gnu_awk_cmd=/opt/bin/awk
-			r_gnu_dd_cmd=/opt/bin/dd
-			r_gnu_df_cmd=/opt/bin/df
-			r_gnu_find_cmd=/opt/bin/find
-			r_gnu_free_cmd=/opt/bin/free
-			r_gnu_grep_cmd=/opt/bin/grep
-			r_gnu_more_cmd=/opt/bin/more
-			r_gnu_nice_cmd=/opt/bin/nice
-			r_gnu_timeout_cmd=/opt/bin/timeout
-			r_gnu_uname_cmd=/opt/bin/uname
-			r_less_cmd=/opt/bin/less
-			r_opkg_cmd=/opt/bin/opkg
-			r_python3_cmd=/opt/bin/python3
-			r_python_cmd=/opt/bin/python
+			c_opkg=/opt/bin/opkg
+			c_python3=/opt/bin/python3
 
 		# Compound.
 
-			r_pip_cmd=$r_python3_cmd' -m pip'
-
-		readonly r_gnu_awk_cmd
-		readonly r_gnu_dd_cmd
-		readonly r_gnu_df_cmd
-		readonly r_gnu_find_cmd
-		readonly r_gnu_free_cmd
-		readonly r_gnu_grep_cmd
-		readonly r_gnu_more_cmd
-		readonly r_gnu_nice_cmd
-		readonly r_gnu_timeout_cmd
-		readonly r_gnu_uname_cmd
-		readonly r_less_cmd
-		readonly r_opkg_cmd
-		readonly r_pip_cmd
-		readonly r_python3_cmd
-		readonly r_python_cmd
-
-	[[ ! -x /bin/less ]] && /bin/ln -sf /bin/busybox /bin/less			# KLUDGE: `/bin/less` isn't always there in QTS.
-	[[ ! -x /usr/bin/sort ]] && /bin/ln -sf /bin/busybox /usr/bin/sort	# KLUDGE: `/usr/bin/sort` randomly disappears from QTS.
-	[[ -x $r_python3_cmd && ! -L $r_python_cmd ]] && /bin/ln -s "$r_python3_cmd" "$r_python_cmd" # KLUDGE: in-case `python` has disappeared again ... ¯\_(ツ)_/¯
+			c_pip=$c_python3' -m pip'
 
 	SetOsPauseMethod
-
-	}
-
-IsCMDsOk()
-	{
-
-	# Confirm required utilities are present.
-
-	local -a a
-	local -a b
-	local c
-
-	b=()
-
-	a=(awk busybox cat chmod date df grep ln ls md5sum mkdir mknod mktemp more mv pidof ping ps renice rm rmdir sed sh sha1sum tar touch tr uname uniq)
-	b+=("${a[@]/#//bin/}")
-
-	a=(curl getcfg ldd rmcfg setcfg)
-	b+=("${a[@]/#//sbin/}")
-
-	a=(basename cp cut dirname du free head openssl readlink stat tail tee unzip uptime wc which xargs)
-	b+=("${a[@]/#//usr/bin/}")
-
-	a=(python2)
-	b+=("${a[@]/#//usr/local/bin/}")
-
-	a=(7z qpkg_service)
-	b+=("${a[@]/#//usr/local/sbin/}")
-
-	a=(screen)
-	b+=("${a[@]/#//usr/sbin/}")
-
-	for c in "${b[@]}"; do
-		IsCriticalFile "$c" || return
-	done
-
-	return 0
 
 	}
 
@@ -900,9 +923,9 @@ ConfigEnv()
 		readonly r_sys_run_path
 		readonly r_this_package_path
 
-		ConfirmVarIsDefined r_default_vol_mount_point "${r_default_vol_mount_point:-}" "$e_nopth" || return
+		ConfirmIsVarDefined r_default_vol_mount_point "${r_default_vol_mount_point:-}" "$e_nopth" || return
 
-		if ! ConfirmVarIsDefined r_this_package_path "${r_this_package_path:-}" "$e_nopth" &> /dev/null || [[ ! -d $r_this_package_path ]]; then
+		if ! ConfirmIsVarDefined r_this_package_path "${r_this_package_path:-}" "$e_nopth" &> /dev/null || [[ ! -d $r_this_package_path ]]; then
 			ShowAsError "$(ShowAsTitleName) installation path not found. Please reinstall the $(ShowAsTitleName) QPKG"
 
 			return 1
@@ -1318,8 +1341,8 @@ DebugLogEnv()
 	#	$package_release_version
 	#	$r_cpu_threads
 	#	$r_entware_type
-	#	$r_gnu_df_cmd
-	#	$r_gnu_free_cmd
+	#	$c_df
+	#	$c_free
 	#	$r_kernel_page_size
 	#	$r_nas_firmware_date
 	#	$r_nas_firmware_ver
@@ -1429,7 +1452,7 @@ DebugLogEnv()
 	DebugStorage ok 'basic write benchmark' "$(GetHardwareVolumeBenchmark)"
 
 	if [[ -L /opt ]]; then
-		DebugStorage ok /opt "$(/usr/bin/readlink /opt 2> /dev/null)"
+		DebugStorage ok /opt "$($c_readlink /opt 2> /dev/null)"
 	elif [[ -d /opt ]]; then
 		DebugStorage ok /opt 'is a directory, not a symlink'
 	else
@@ -1452,9 +1475,6 @@ DebugLogEnv()
 		DebugUserspace ok "$a" N/A
 	fi
 
-	DebugUserspace ok 'BusyBox version' "$(GetBusyBoxVersion)"
-	DebugUserspace ok 'BusyBox copyright' "$(GetBusyBoxCopyright)"
-	DebugUserspace ok 'BusyBox function count' "$(GetBusyBoxFunctionCount)"
 	DebugScript ok 'QPKG version' "$(ConvertAsSmartDate "$r_this_package_ver")"
 	DebugScript ok 'manager version' "$(ConvertAsSmartDate "$r_this_script_ver")"
 	DebugScript ok 'manager epoch' "$(ConvertAsSmartDate "$r_script_built_epoch")"
@@ -1570,32 +1590,32 @@ DebugLogEnv()
 
 	DebugInfoMinSepr
 
-	if [[ -x $r_gnu_df_cmd ]]; then
-		Executer "$r_gnu_df_cmd --human-readable --local --print-type -t ext2 -t ext3 -t ext4 -t zfs -t tmpfs" "$r_ramfs_freespace_output_pathfile" '' 1
-	elif (/bin/df -T &> /dev/null); then
-		Executer '/bin/df -hT' "$r_ramfs_freespace_output_pathfile" '' 1
+	if ($c_df --human-readable --local &> /dev/null); then
+		Executer "$c_df --human-readable --local --print-type -t ext2 -t ext3 -t ext4 -t zfs -t tmpfs" "$r_ramfs_freespace_output_pathfile" '' 1
+	elif ($c_df -T &> /dev/null); then
+		Executer "$c_df -hT" "$r_ramfs_freespace_output_pathfile" '' 1
 	else
-		Executer '/bin/df -h' "$r_ramfs_freespace_output_pathfile" '' 1
-	fi | /bin/grep -iEv '^(devtmpfs|cgroup_root)'
+		Executer "$c_df -h" "$r_ramfs_freespace_output_pathfile" '' 1
+	fi | $c_grep -iEv '^(devtmpfs|cgroup_root)'
 
 	DebugInfoMinSepr
 
 	# NOTE: Screen version 4.00.03: `-ls` returns false, even if screens were found.
 	# Screen version 4.09.01 (GNU) 20-Aug-23: `-ls` returns true.
 
-	Executer "SCREENDIR=$r_screen_socket_path /usr/sbin/screen -ls; true" "$r_screen_sessions_output_pathfile" '' 1 | /bin/sed "$r_regex_process_screen_sessions"
+	Executer "SCREENDIR=$r_screen_socket_path $c_screen -ls; true" "$r_screen_sessions_output_pathfile" '' 1 | $c_sed "$r_regex_process_screen_sessions"
 	DebugInfoMinSepr
 
-	if [[ -x $r_gnu_free_cmd ]]; then
-		Executer "$r_gnu_free_cmd --human --total" "$r_ram_freeused_output_pathfile" '' 1
-	elif (/usr/bin/free -m &> /dev/null); then
-		Executer '/usr/bin/free -m' "$r_ram_freeused_output_pathfile" '' 1
+	if ($c_free --human --total &> /dev/null); then
+		Executer "$c_free --human --total" "$r_ram_freeused_output_pathfile" '' 0
+	elif ($c_free -m &> /dev/null); then
+		Executer "$c_free -m" "$r_ram_freeused_output_pathfile" '' 1
 	else
-		Executer '/usr/bin/free' "$r_ram_freeused_output_pathfile" '' 1
+		Executer "$c_free" "$r_ram_freeused_output_pathfile" '' 1
 	fi
 
 	DebugInfoMinSepr
-	Executer "! /bin/grep -iE 'out of memory|oom-killer' /mnt/HDA_ROOT/.logs/kmsg" "$r_oom_log_pathfile" '' 1
+	Executer "! $c_grep -iE 'out of memory|oom-killer' /mnt/HDA_ROOT/.logs/kmsg" "$r_oom_log_pathfile" '' 1
 	DebugInfoMinSepr
 
 	if [[ $useropt_show_aboutall = true ]]; then
@@ -1736,7 +1756,7 @@ CheckTasks()
 
 		log_pathfile=$r_log_path/ipks.$r_update_log_file
 
-		Executer "$r_opkg_cmd update" "$log_pathfile" log:failure-only	# TODO: limit this to no more than once per hour.
+		Executer "$c_opkg update" "$log_pathfile" log:failure-only	# TODO: limit this to no more than once per hour.
 
 		SetQpkgArch
 
@@ -1751,7 +1771,7 @@ CheckTasks()
 #
 #					# Assume first package version returned is the same as remaining package versions.
 #
-#					installed_version=$($r_opkg_cmd list-installed | /bin/grep "^${target_packages%% *} *" | /usr/bin/head -n1 | /usr/bin/cut -d' ' -f3 | /usr/bin/cut -d'-' -f1)
+#					installed_version=$($c_opkg list-installed | $c_grep "^${target_packages%% *} *" | /usr/bin/head -n1 | /usr/bin/cut -d' ' -f3 | /usr/bin/cut -d'-' -f1)
 #					installed_version=${installed_version//.}
 #
 #					if IsInteger "$installed_version" && (( installed_version > 238 )); then
@@ -1771,7 +1791,7 @@ CheckTasks()
 
 				# Assume first package version is same as remaining package versions.
 
-#				installed_version=$($r_opkg_cmd list-installed | /bin/grep "^${target_packages%% *} *" | /usr/bin/head -n1 | /usr/bin/cut -d' ' -f3 | /usr/bin/cut -d'-' -f1)
+#				installed_version=$($c_opkg list-installed | $c_grep "^${target_packages%% *} *" | /usr/bin/head -n1 | /usr/bin/cut -d' ' -f3 | /usr/bin/cut -d'-' -f1)
 #				installed_version=${installed_version//.}
 
 #				if IsInteger "$installed_version" && (( installed_version > 2392 )); then
@@ -1793,7 +1813,7 @@ CheckTasks()
 #
 				# Assume first package version is same as remaining package versions.
 #
-#				installed_version=$($r_opkg_cmd list-installed | /bin/grep "^${target_packages%% *} *" | /usr/bin/head -n1 | /usr/bin/cut -d' ' -f3 | /usr/bin/cut -d'-' -f1)
+#				installed_version=$($c_opkg list-installed | $c_grep "^${target_packages%% *} *" | /usr/bin/head -n1 | /usr/bin/cut -d' ' -f3 | /usr/bin/cut -d'-' -f1)
 #				installed_version=${installed_version//.}
 #
 #				if IsInteger "$installed_version" && (( installed_version > 2462 )); then
@@ -1813,7 +1833,7 @@ CheckTasks()
 
 		# Assume first package version is same as remaining package versions.
 
-#		installed_version=$($r_opkg_cmd list-installed | /bin/grep "^${target_packages%% *} *" | /usr/bin/head -n1 | /usr/bin/cut -d' ' -f3 | /usr/bin/cut -d'-' -f1)
+#		installed_version=$($c_opkg list-installed | $c_grep "^${target_packages%% *} *" | /usr/bin/head -n1 | /usr/bin/cut -d' ' -f3 | /usr/bin/cut -d'-' -f1)
 #		installed_version=${installed_version//.}
 
 #		if IsInteger "$installed_version" && (( installed_version > 4041 )); then
@@ -2057,7 +2077,7 @@ AssignQpkgsToActions()
 			if IsValidQpkgInstalled "$qpkg_name" && QPKGs-ACinstall-to.Exist "$qpkg_name"; then
 				a_QPKGs_were_installed_name+=("$qpkg_name")
 				SetQpkgIndex
-				a_QPKGs_were_installed_path+=("$(/usr/bin/dirname "$(GetQpkgInstalledPath)")")
+				a_QPKGs_were_installed_path+=("$($c_dirname "$(GetQpkgInstalledPath)")")
 			fi
 
 			QPKGs-ACdeactivate-to:Add "$qpkg_name"
@@ -2109,7 +2129,7 @@ AssignQpkgsToActions()
 
 		# Clear "dead" screen sessions.
 
-		Executer "SCREENDIR=$r_screen_socket_path /usr/sbin/screen -wipe; true" "$r_screen_sessions_output_pathfile" '' 1 | /bin/sed "$r_regex_process_screen_sessions"
+		Executer "SCREENDIR=$r_screen_socket_path $c_screen -wipe; true" "$r_screen_sessions_output_pathfile" '' 1 | $c_sed "$r_regex_process_screen_sessions"
 	fi
 
 	# Don't permit these actions on the sherpa QPKG:
@@ -2641,7 +2661,7 @@ OpenMsgPipe()
 	#	$backup_stdin_fd
 
 	[[ -p $r_action_msg_pipe ]] && /bin/rm -f "$r_action_msg_pipe"
-	[[ ! -d $(/usr/bin/dirname "$r_action_msg_pipe") ]] && /bin/mkdir -p "$(/usr/bin/dirname "$r_action_msg_pipe")"
+	[[ ! -d $($c_dirname "$r_action_msg_pipe") ]] && /bin/mkdir -p "$($c_dirname "$r_action_msg_pipe")"
 
 	# Create message pipe.
 
@@ -4227,7 +4247,7 @@ ResetArchivedLogs()
 
 	if [[ -n $r_log_path && -d $r_log_path ]]; then
 		ClearPath "$r_this_package_path" "$r_log_path"
-		echo "$(date): log cleared" > "$session_active_log_pathfile"
+		echo "$($c_date): log cleared" > "$session_active_log_pathfile"
 		ShowAsDone 'persistent logs cleared'
 	fi
 
@@ -4285,7 +4305,7 @@ PatchEntwareService()
 
 	local -r r_package_init_pathfile
 
-	if /bin/grep "$r_external_apps_temp_path" "$r_package_init_pathfile" &> /dev/null; then
+	if $c_grep "$r_external_apps_temp_path" "$r_package_init_pathfile" &> /dev/null; then
 		DebugInfo 'patch: "'$r_external_apps_path' shuffle" - already done'
 	else
 		# Ensure existing /opt files are moved out-of-the-way before Entware creates new /opt symlink:
@@ -4326,7 +4346,7 @@ ShoeHornTextLine()
 
 	prefix='# The following line was inserted by sherpa: https://git.io/sherpa'
 
-	/bin/sed -i "s|$1|${1}\n\n${r_chars_tab}${prefix}\n${r_chars_tab}${2}\n|" "$3"
+	$c_sed -i "s|$1|${1}\n\n${r_chars_tab}${prefix}\n${r_chars_tab}${2}\n|" "$3"
 
 	}
 
@@ -4334,10 +4354,10 @@ SaveIpkList()
 	{
 
 	# Inputs: (global)
-	#	$r_opkg_cmd
+	#	$c_opkg
 	#	$r_prev_ipk_list_pathfile
 
-	$r_opkg_cmd list-installed > "$r_prev_ipk_list_pathfile"
+	$c_opkg list-installed > "$r_prev_ipk_list_pathfile"
 	[[ -s $r_prev_ipk_list_pathfile ]] && DebugAsDone "saved installed IPK list to $(FormatFileName "$r_prev_ipk_list_pathfile")"
 
 	} 2> /dev/null
@@ -4369,8 +4389,8 @@ CalcIpkDepsToInstall()
 
 	# Inputs: (global)
 	#	$r_external_packages_pathfile
-	#	$r_gnu_grep_cmd
-	#	$r_opkg_cmd
+	#	$c_grep
+	#	$c_opkg
 	#	$useropt_terse
 	#	$useropt_verbose
 
@@ -4379,7 +4399,7 @@ CalcIpkDepsToInstall()
 	#	$useropt_terse
 	#	$useropt_verbose
 
-	IsCriticalFile $r_gnu_grep_cmd || return
+#	IsCriticalFile $c_grep || return
 
 	FuncInit
 
@@ -4407,7 +4427,7 @@ CalcIpkDepsToInstall()
 
 	a_dep_acc=($req_list)
 	a_this_list=($req_list)
-	requested_count=$(/usr/bin/wc -w <<< "$req_list")
+	requested_count=$($c_wc -w <<< "$req_list")
 
 	if (( requested_count == 0 )); then
 		DebugAsWarn 'no IPKs requested'
@@ -4436,7 +4456,7 @@ CalcIpkDepsToInstall()
 		printf -v ipk_titles '^Package: %s$\|' "${a_this_list[@]}"
 		ipk_titles=${ipk_titles%??}		# Remove last 2 characters.
 
-		a_this_list=($($r_gnu_grep_cmd --word-regexp --after-context 1 --no-group-separator '^Package:\|^Depends:' "$r_external_packages_pathfile" | $r_gnu_grep_cmd -vG '^Section:\|^Version:' | $r_gnu_grep_cmd --word-regexp --after-context 1 --no-group-separator "$ipk_titles" | $r_gnu_grep_cmd -vG "$ipk_titles" | $r_gnu_grep_cmd -vG '^Package: ' | /bin/sed 's/^Depends: //;s/, /\n/g' | /usr/bin/sort | /bin/uniq))
+		a_this_list=($($c_grep --word-regexp --after-context 1 --no-group-separator '^Package:\|^Depends:' "$r_external_packages_pathfile" | $c_grep -vG '^Section:\|^Version:' | $c_grep --word-regexp --after-context 1 --no-group-separator "$ipk_titles" | $c_grep -vG "$ipk_titles" | $c_grep -vG '^Package: ' | $c_sed 's/^Depends: //;s/, /\n/g' | $c_sort | /bin/uniq))
 
 		# Update progress twice per loop. Second instance.
 
@@ -4466,7 +4486,7 @@ CalcIpkDepsToInstall()
 	# Exclude already installed IPKs.
 
 	pre_exclude_list=${a_dep_acc[*]}
-	pre_exclude_count=$(/usr/bin/wc -w <<< "$pre_exclude_list")
+	pre_exclude_count=$($c_wc -w <<< "$pre_exclude_list")
 
 	if (( pre_exclude_count > 0 )); then
 		ShowAsProc 'exclude IPKs already installed'
@@ -4483,10 +4503,10 @@ CalcIpkDepsToInstall()
 				# KLUDGE: `libjpeg` appears to have been replaced by `libjpeg-turbo`, but many packages still have `libjpeg` as a dependency, so replace it with `libjpeg-turbo`.
 
 				if [[ $element != 'libjpeg' ]]; then
-					if ! $r_opkg_cmd status "$element" | /bin/grep "Status:.*installed" &> /dev/null; then
+					if ! $c_opkg status "$element" | $c_grep "Status:.*installed" &> /dev/null; then
 						IPKs-ACdownload-to:Add "$element"
 					fi
-				elif ! $r_opkg_cmd status 'libjpeg-turbo' | /bin/grep "Status:.*installed" &> /dev/null; then
+				elif ! $c_opkg status 'libjpeg-turbo' | $c_grep "Status:.*installed" &> /dev/null; then
 					IPKs-ACdownload-to:Add 'libjpeg-turbo'
 				fi
 			fi
@@ -4508,7 +4528,7 @@ CalcIpkDownloadSize()
 
 	# Inputs: (global)
 	#	$r_external_packages_pathfile
-	#	$r_gnu_grep_cmd
+	#	$c_grep
 
 	FuncInit
 
@@ -4531,7 +4551,7 @@ CalcIpkDownloadSize()
 		StartSpinner
 
 		DebugAsDone "$size_count IPK$(Pluralise "$size_count") to download: '$(IPKs-ACdownload-to:List)'"
-		a_sizes=($($r_gnu_grep_cmd -w '^Package:\|^Size:' "$r_external_packages_pathfile" | $r_gnu_grep_cmd --after-context 1 --no-group-separator ": $(/bin/sed 's/ /$ /g;s/\$ /\$\\\|: /g' <<< "$(IPKs-ACdownload-to:List)")" | /bin/grep '^Size:' | /bin/sed 's/^Size: //'))
+		a_sizes=($($c_grep -w '^Package:\|^Size:' "$r_external_packages_pathfile" | $c_grep --after-context 1 --no-group-separator ": $($c_sed 's/ /$ /g;s/\$ /\$\\\|: /g' <<< "$(IPKs-ACdownload-to:List)")" | $c_grep '^Size:' | $c_sed 's/^Size: //'))
 
 		# shellcheck disable=2283
 		IPKs-ACdownload-to:Size = "$(IFS=+; echo "$(( ${a_sizes[*]} ))")"		# Nifty array sizing shortcut found here: https://stackoverflow.com/a/13635566/6182835
@@ -4554,7 +4574,7 @@ IPKs:upgrade()
 	#	$r_ipk_cache_path
 	#	$r_ipk_download_path
 	#	$r_log_path
-	#	$r_opkg_cmd
+	#	$c_opkg
 	#	$r_upgrade_log_file
 	#	$useropt_terse
 	#	$useropt_verbose
@@ -4588,7 +4608,7 @@ IPKs:upgrade()
 	IPKs-ACupgrade-to:Init
 	IPKs-ACdownload-to:Init
 
-	IPKs-ACupgrade-to:Add "$($r_opkg_cmd list-upgradable | /usr/bin/cut -f1 -d' ')"
+	IPKs-ACupgrade-to:Add "$($c_opkg list-upgradable | /usr/bin/cut -f1 -d' ')"
 
 	# Don't upgrade IPKs that must remain downgraded.
 
@@ -4612,7 +4632,7 @@ IPKs:upgrade()
 		_DirSizeMonitor_ &
 		pid=$!
 
-		Executer "$r_opkg_cmd upgrade --force-overwrite $(IPKs-ACdownload-to:List) --cache $r_ipk_cache_path --tmp-dir $r_ipk_download_path" "$log_pathfile" log:failure-only
+		Executer "$c_opkg upgrade --force-overwrite $(IPKs-ACdownload-to:List) --cache $r_ipk_cache_path --tmp-dir $r_ipk_download_path" "$log_pathfile" log:failure-only
 		z=$?
 
 		KillPID "$pid"
@@ -4652,7 +4672,7 @@ IPKs:install()
 	#	$r_ipk_cache_path
 	#	$r_ipk_download_path
 	#	$r_log_path
-	#	$r_opkg_cmd
+	#	$c_opkg
 	#	$r_prev_ipk_list_pathfile
 	#	$r_qpkg_name[]
 	#	$useropt_fix
@@ -4725,7 +4745,7 @@ IPKs:install()
 		_DirSizeMonitor_ &
 		pid=$!
 
-		Executer "$r_opkg_cmd install --force-overwrite $(IPKs-ACdownload-to:List) --cache $r_ipk_cache_path --tmp-dir $r_ipk_download_path" "$r_log_path/ipks.$r_install_log_file" log:failure-only
+		Executer "$c_opkg install --force-overwrite $(IPKs-ACdownload-to:List) --cache $r_ipk_cache_path --tmp-dir $r_ipk_download_path" "$r_log_path/ipks.$r_install_log_file" log:failure-only
 		z=$?
 
 		KillPID "$pid"
@@ -4773,7 +4793,7 @@ IPKs:downgrade()
 	#	$r_ipk_cache_path
 	#	$r_ipk_downgrade_path
 	#	$r_log_path
-	#	$r_opkg_cmd
+	#	$c_opkg
 
 	# Outputs: (global)
 	#	$useropt_terse
@@ -4831,8 +4851,8 @@ IPKs:downgrade()
 						(( done_ok_count++ ))
 
 						remote_url=${url_prefix}${name}${url_suffix}
-						local_pathfile=$r_ipk_downgrade_path/$(/usr/bin/basename "$remote_url")
-						Executer "/sbin/curl $curl_insecure_opt --location --output $local_pathfile $remote_url" "$log_pathfile" log:failure-only
+						local_pathfile=$r_ipk_downgrade_path/$($c_basename "$remote_url")
+						Executer "$c_curl $curl_insecure_opt --location --output $local_pathfile $remote_url" "$log_pathfile" log:failure-only
 					done
 
 					ShowAsPercentProgress "$desc" '' "$done_ok_count" 0 "$done_fail_count" "$total_count"
@@ -4862,8 +4882,8 @@ IPKs:downgrade()
 #				(( done_ok_count++ ))
 #
 #				remote_url=${url_prefix}${name}${url_suffix}
-#				local_pathfile=$r_ipk_downgrade_path/$(/usr/bin/basename "$remote_url")
-#				Executer "/sbin/curl $curl_insecure_opt --location --output $local_pathfile $remote_url" "$log_pathfile" log:failure-only
+#				local_pathfile=$r_ipk_downgrade_path/$($c_basename "$remote_url")
+#				Executer "$c_curl $curl_insecure_opt --location --output $local_pathfile $remote_url" "$log_pathfile" log:failure-only
 #			done
 #
 #			ShowAsPercentProgress "$action $desc" '' "$done_ok_count" 0 "$done_fail_count" "$total_count"
@@ -4886,7 +4906,7 @@ IPKs:downgrade()
 		ShowAsProc "$desc"
 
 		ShowAsPercentProgress "$desc" '' "$done_ok_count" 0 "$done_fail_count" "$total_count"
-		Executer "$r_opkg_cmd install --force-downgrade --cache $r_ipk_cache_path --tmp-dir $r_ipk_downgrade_path $r_ipk_downgrade_path/*.ipk" "$log_pathfile" log:failure-only
+		Executer "$c_opkg install --force-downgrade --cache $r_ipk_cache_path --tmp-dir $r_ipk_downgrade_path $r_ipk_downgrade_path/*.ipk" "$log_pathfile" log:failure-only
 		z=$?
 
 		if (( z == 0 )); then
@@ -4931,7 +4951,7 @@ PIPs:install()
 	#	$r_install_log_file
 	#	$r_log_path
 	#	$r_pip_cache_path
-	#	$r_pip_cmd
+	#	$c_pip
 	#	$useropt_fix
 	#	$useropt_terse
 	#	$useropt_verbose
@@ -4941,7 +4961,7 @@ PIPs:install()
 
 	[[ $pips_install = true ]] || return
 	IsQpkgEnabled Entware || return
-	$r_opkg_cmd status python3-pip | /bin/grep "Status:.*installed" &> /dev/null || return
+	$c_opkg status python3-pip | $c_grep "Status:.*installed" &> /dev/null || return
 	IsNtError || return
 
 	FuncInit
@@ -4975,7 +4995,7 @@ PIPs:install()
 		return
 	fi
 
-	exec_cmd="$r_pip_cmd install --upgrade --no-input $(PIPs-ACinstall-to:List) --cache-dir $r_pip_cache_path --root-user-action=ignore"
+	exec_cmd="$c_pip install --upgrade --no-input $(PIPs-ACinstall-to:List) --cache-dir $r_pip_cache_path --root-user-action=ignore"
 	desc="$action $total_count $package_name ${package_type}$(Pluralise "$total_count")"
 
 	EndSpinner
@@ -5030,7 +5050,7 @@ OpenIpkArchive()
 		return 1
 	fi
 
-	Executer "/usr/local/sbin/7z e -o$(/usr/bin/dirname "$r_external_packages_pathfile") $r_external_packages_archive_pathfile" "$r_cache_path/ipk.archive.extract" log:failure-only
+	Executer "$c_7z e -o$($c_dirname "$r_external_packages_pathfile") $r_external_packages_archive_pathfile" "$r_cache_path/ipk.archive.extract" log:failure-only
 
 	if [[ ! -s $r_external_packages_pathfile ]]; then
 		ShowAsError 'unable to open the IPK database file'
@@ -5073,7 +5093,7 @@ _ExecOneActionWithManyForks_()
 	# Outputs: (global)
 	#	$pidfile
 
-	ConfirmVarIsDefined 1 "${1:-}" "$e_nofun" || exit
+	ConfirmIsVarDefined 1 "${1:-}" "$e_nofun" || exit
 
 	FuncForkInit
 
@@ -5359,8 +5379,8 @@ SaveSetting()
 	#	$2 = value
 	#	$3 (optional) = 'announce' - display on-screen when setting has been saved.
 
-	ConfirmVarIsDefined 1 "${1:-}" "$e_nonam" || return
-	ConfirmVarIsDefined 2 "${2:-}" "$e_noval" || return
+	ConfirmIsVarDefined 1 "${1:-}" "$e_nonam" || return
+	ConfirmIsVarDefined 2 "${2:-}" "$e_noval" || return
 
 	local a
 
@@ -5389,8 +5409,8 @@ GetSetting()
 	# Outputs: (local)
 	#	stdout = setting value
 
-	ConfirmVarIsDefined 1 "${1:-}" "$e_nonam" || return
-	ConfirmVarIsDefined 2 "${2:-}" "$e_noval" || return
+	ConfirmIsVarDefined 1 "${1:-}" "$e_nonam" || return
+	ConfirmIsVarDefined 2 "${2:-}" "$e_noval" || return
 
 	local a
 
@@ -5415,7 +5435,7 @@ DeleteSetting()
 	#	$1 = name
 	#	$2 (optional) = 'announce' - display on-screen when setting has been saved.
 
-	ConfirmVarIsDefined 1 "${1:-}" "$e_nonam" || return
+	ConfirmIsVarDefined 1 "${1:-}" "$e_nonam" || return
 
 	if [[ $(GetSetting "$1" none) != none ]]; then
 		/sbin/setcfg -e sherpa "$1" -f /etc/config/qpkg.conf
@@ -6998,7 +7018,7 @@ _GenerateBacksReportItemLine_()
 	file_name=${2:-}
 	file_bytes=$(FormatAsThous "${3:-0}")
 
-	if (( ${epoch_time%.*} < $(/bin/date --date="${4:-'1 week ago'}" +%s) )); then
+	if (( ${epoch_time%.*} < $($c_date --date="${4:-'1 week ago'}" +%s) )); then
 		mode=highlight
 		/bin/touch "$r_report_flags_path"/backup-file-old
 	else
@@ -7701,13 +7721,13 @@ DisplayFileInViewport()
 
 	# Inputs: (global)
 	#	$e_nopfi
-	#	$r_gnu_more_cmd
-	#	$r_less_cmd
+	#	$c_more
+	#	$c_less
 	#	$useropt_verbose
 
-	ConfirmVarIsDefined 1 "${1:-}" "$e_nopfi" || return
+	ConfirmIsVarDefined 1 "${1:-}" "$e_nopfi" || return
 
-	/bin/sed -i "$r_regex_delete_firstlast_empty_lines" "$1"
+	$c_sed -i "$r_regex_delete_firstlast_empty_lines" "$1"
 	[[ -s $1 ]] || return
 
 	local -a a_b
@@ -7743,7 +7763,7 @@ DisplayFileInViewport()
 
 	echo
 
-	if [[ $useropt_verbose = false && -x $r_less_cmd ]]; then
+	if [[ $useropt_verbose = false && -x $c_less && $($c_dirname "$c_less") != /bin ]]; then
 #		options+=' --no-init'
 		options+=' --tilde'
 		options+=' --mouse'
@@ -7762,7 +7782,7 @@ DisplayFileInViewport()
 
 		[[ $linenumbers = true ]] && options+=' --LINE-NUMBERS'
 
-		LESSSECURE=1 $r_less_cmd $options --prompt "$r_prompt" "$report_pathfile"
+		LESSSECURE=1 $c_less $options --prompt "$r_prompt" "$report_pathfile"
 
 # Disable the use of built-in `less` as it doesn't (yet) support ANSI codes. See if there are any problems (other than not being able to scroll output).
 
@@ -7772,9 +7792,6 @@ DisplayFileInViewport()
 #		[[ $linewrap = false ]] && options+='S'
 #
 #		/bin/less $options "$report_pathfile"
-
-	elif [[ $useropt_verbose = false && -x $r_gnu_more_cmd ]]; then
-		$r_gnu_more_cmd "$report_pathfile"
 	elif [[ $useropt_verbose = false && -x /bin/more ]]; then	# At-least it supports basic forward-scrolling pagination.
 		/bin/more "$report_pathfile"
 	elif [[ -x /bin/cat ]]; then
@@ -7799,21 +7816,21 @@ CalcReportFirstColumnWidth()
 	# Outputs: (local)
 	#	stdout = width of report table first data column in characters.
 
-	ConfirmVarIsDefined 1 "${1:-}" "$e_nopfi" || return
+	ConfirmIsVarDefined 1 "${1:-}" "$e_nopfi" || return
 	[[ -s $1 ]] || return
 
 	local a
 	local b
 	local c
 
-	a=$(/bin/sed "$r_regex_strip_comments" < "$1")
-	a=$(/bin/sed "$r_regex_strip_tail_whitespace" <<< "$a")
-	a=$(/bin/sed "$r_regex_delete_empty_lines" <<< "$a")
+	a=$($c_sed "$r_regex_strip_comments" < "$1")
+	a=$($c_sed "$r_regex_strip_tail_whitespace" <<< "$a")
+	a=$($c_sed "$r_regex_delete_empty_lines" <<< "$a")
 	a=$(/usr/bin/head -n1 <<< "$a")									# Only use header row (column titles).
 	a=$(StripANSICodes "$a")										# Must remove ANSI codes to calculate column width for `less`.
 
 	b=$(/usr/bin/cut -f2 -d: <<< "$a"):								# Grab second field characters.
-	b=$(/bin/sed "$r_regex_strip_lead_whitespace" <<< "$b")
+	b=$($c_sed "$r_regex_strip_lead_whitespace" <<< "$b")
 
 	# shellcheck disable=2295
 	c=${a%%$b*}														# Remove from second column onwards to generate first column width.
@@ -7833,7 +7850,7 @@ GetLogSessStartLine()
 
 	local -i a
 
-	a=$(( $(/bin/grep -n 'SCRIPT:.*started:' "$r_session_tail_pathfile" | /usr/bin/tail -n${1:-1} | /usr/bin/head -n1 | /usr/bin/cut -d':' -f1) - 1 ))
+	a=$(( $($c_grep -n 'SCRIPT:.*started:' "$r_session_tail_pathfile" | /usr/bin/tail -n${1:-1} | /usr/bin/head -n1 | /usr/bin/cut -d':' -f1) - 1 ))
 	(( a < 1 )) && a=1
 	printf '%s' "$a"
 
@@ -7850,7 +7867,7 @@ GetLogSessFinishLine()
 
 	local -i a
 
-	a=$(( $(/bin/grep -n 'SCRIPT:.*finished:' "$r_session_tail_pathfile" | /usr/bin/tail -n${1:-1} | /usr/bin/cut -d':' -f1) + 2 ))
+	a=$(( $($c_grep -n 'SCRIPT:.*finished:' "$r_session_tail_pathfile" | /usr/bin/tail -n${1:-1} | /usr/bin/cut -d':' -f1) + 2 ))
 	(( a == 2 )) && a=3
 	printf '%s' "$a"
 
@@ -7925,7 +7942,7 @@ ExtractPrevSessFromTail()
 			(( old_session > old_session_limit )) && break
 		done
 
-		/bin/sed "$start_line,$end_line!d" "$r_session_tail_pathfile" > "$r_session_last_pathfile"
+		$c_sed "$start_line,$end_line!d" "$r_session_tail_pathfile" > "$r_session_last_pathfile"
 	else
 		/bin/rm -f "$r_session_last_pathfile"
 	fi
@@ -7973,7 +7990,7 @@ InitActionForkCounters()
 
 	MakePath "$r_action_counts_path" 'action fork counters'
 	proc_counts_path=$(/bin/mktemp -d "$r_action_counts_path"/"${FUNCNAME[1]}"_XXXXXX)
-	ConfirmVarIsDefined proc_counts_path "${proc_counts_path:-}" "$e_nopth" || return
+	ConfirmIsVarDefined proc_counts_path "${proc_counts_path:-}" "$e_nopth" || return
 
 	EraseForkCountPaths
 
@@ -8076,15 +8093,15 @@ RefreshDirSizeCount()
 
 	# Inputs: (global)
 	#	$dir_location
-	#	$r_gnu_find_cmd
+	#	$c_find
 
 	# Outputs: (global)
 	#	$current_bytes
 
 	[[ -d $dir_location ]] || exit
-	IsCriticalFile $r_gnu_find_cmd || exit
+	IsCriticalFile $c_find || exit
 
-	current_bytes=$($r_gnu_find_cmd "$dir_location" -type f -name '*.ipk' -exec /usr/bin/du --bytes --total --apparent-size {} + 2> /dev/null | /bin/grep total$ | /usr/bin/cut -f1)
+	current_bytes=$($c_find "$dir_location" -type f -name '*.ipk' -exec $c_du --bytes --total --apparent-size {} + 2> /dev/null | $c_grep total$ | /usr/bin/cut -f1)
 	[[ -z $current_bytes ]] && current_bytes=0
 
 	} &> /dev/null
@@ -8318,7 +8335,6 @@ ConfirmEnv()
 	SetColourisation
 	IsOsOk || return
 	IsUserOk || return
-	IsCMDsOk || return
 
 	}
 
@@ -8702,7 +8718,7 @@ CheckOOM()
 
 	FuncInit
 
-	if (( $(/bin/grep -iE 'out of memory|oom-killer' /mnt/HDA_ROOT/.logs/kmsg | /usr/bin/wc -l) > 0 )); then
+	if (( $($c_grep -iE 'out of memory|oom-killer' /mnt/HDA_ROOT/.logs/kmsg | $c_wc -l) > 0 )); then
 		ShowAsWarn "the $(TextBrightRed 'Out-Of-Memory killer') has been triggered, check for $(TextBrightRed inactive) QPKGs"
 	fi
 
@@ -9066,7 +9082,7 @@ HelpAbbreviations()
 #		GenerateReportInfo >> "$r_report_output_pathfile"
 	fi
 
-	DisplayAsProjSynExam "example: to install $(FormatPackageName SABnzbd), $(FormatPackageName HeadPhones) and $(FormatPackageName nzbToMedia) all-at-once" 'install sab hp nzb2' >> "$r_report_output_pathfile"
+	DisplayAsProjSynExam "example: to install $(FormatPackageName SABnzbd), $(FormatPackageName Medusa) and $(FormatPackageName nzbToMedia) all-at-once" 'install sab med nzb2' >> "$r_report_output_pathfile"
 
 	ShowReport
 	ListQPKGsStates
@@ -9079,7 +9095,7 @@ ReportBackups()
 	{
 
 	# Inputs: (global)
-	#	$r_gnu_find_cmd
+	#	$c_find
 
 	FuncInit
 
@@ -9104,24 +9120,24 @@ ReportBackups()
 
 	printf -v a '\n%s\n' "$(GenerateBacksReportTitleRow)"
 
-	if [[ -x $r_gnu_find_cmd ]]; then				# Prefer GNU `find` for this.
+	if [[ $($c_dirname "$c_find") != /usr/bin && -x $c_find ]]; then				# Don't use QTS BusyBox `find`.
 		while read -r epoch_time file_name file_bytes; do
 			[[ -z $epoch_time || -z $file_name ]] && break
 
 			(( n++ ))
 			_GenerateBacksReportItemLine_ "$epoch_time" "$file_name" "$file_bytes" "$r_report_highlight_backups_older_than" "$n" > "$r_report_rows_path/$n" &
 			AppendToPidsFile "$!" "$r_pid_pathfile"
-		done <<< "$($r_gnu_find_cmd "$r_qpkg_bu_path"/*.config.tar.gz -maxdepth 1 -printf '%C@ %f %s\n' 2> /dev/null | /usr/bin/sort)"
+		done <<< "$($c_find "$r_qpkg_bu_path"/*.config.tar.gz -maxdepth 1 -printf '%C@ %f %s\n' 2> /dev/null | $c_sort)"
 	else										# If GNU `find` isn't available, do-it the hard-way.
 		while read -r file_date file_time file_name file_bytes; do
 			[[ -z $file_date || -z $file_name ]] && break
-			epoch_time=$(/bin/date -d "$file_date $file_time" +"%s")
-			file_name=$(/usr/bin/basename "$file_name")
+			epoch_time=$($c_date -d "$file_date $file_time" +"%s")
+			file_name=$($c_basename "$file_name")
 
 			(( n++ ))
 			_GenerateBacksReportItemLine_ "$epoch_time" "$file_name" "$file_bytes" "$r_report_highlight_backups_older_than" "$n" > "$r_report_rows_path/$n" &
 			AppendToPidsFile "$!" "$r_pid_pathfile"
-		done <<< "$(cd "$r_qpkg_bu_path" && /bin/ls -l1tr --time-style=+"%Y-%m-%d %H:%M:%S" ./*.config.tar.gz 2> /dev/null | /bin/awk '{print $6" "$7" "$8" "$5}')"
+		done <<< "$(cd "$r_qpkg_bu_path" && /bin/ls -l1tr --time-style=+"%Y-%m-%d %H:%M:%S" ./*.config.tar.gz 2> /dev/null | $c_awk '{print $6" "$7" "$8" "$5}')"
 	fi
 
 	m=$n
@@ -10285,13 +10301,13 @@ ModPathToEntware()
 	if IsQpkgEnabled Entware; then
 		! [[ $PATH =~ $a ]] || return
 
-		b=$(/bin/sed "s|${a}:||" <<< "$PATH:")		# Append colon prior to searching, then remove existing Entware paths.
+		b=$($c_sed "s|${a}:||" <<< "$PATH:")		# Append colon prior to searching, then remove existing Entware paths.
 		export PATH=$a:${b%:}						# ... now prepend Entware paths and remove trailing colon
 		DebugAsDone 'prepended Entware to $PATH'
 	else
 		[[ $PATH =~ $a ]] || return
 
-		b=$(/bin/sed "s|${a}:||" <<< "$PATH:")		# Append colon prior to searching, then remove existing Entware paths.
+		b=$($c_sed "s|${a}:||" <<< "$PATH:")		# Append colon prior to searching, then remove existing Entware paths.
 		export PATH=${b%:}							# ... now remove trailing colon
 		DebugAsDone 'removed Entware from $PATH'
 	fi
@@ -10445,13 +10461,13 @@ GetValueFromFile()
 	#	stdout = requested value of field as string.
 	#	$? = 0 if found, 1 if not.
 
-	# BusyBox 1.01 doesn't support `grep -m`, so extract first mention the hard-way with `head`.
+	# BusyBox v1.01 doesn't support `grep -m`, so extract first mention the hard-way with `head`.
 
 	[[ -n "${1:-}" && -n "${2:-}" && -e $2 ]] || return 1
 
 	local a
 
-	a=$(/bin/grep "$1" "$2" 2> /dev/null) || return 1
+	a=$($c_grep "$1" "$2" 2> /dev/null) || return 1
 
 	printf '%s' "$(GetFirstLineSecondField "$a")"
 
@@ -10474,7 +10490,7 @@ GetCountOfValuesFromFile()
 
 	local a
 
-	a=$(/bin/grep -c "$1" "$2" 2> /dev/null) || return 1
+	a=$($c_grep -c "$1" "$2" 2> /dev/null) || return 1
 
 	printf '%s' "$a"
 
@@ -10492,11 +10508,11 @@ GetFirstLineSecondField()
 	#	stdout = requested value of field.
 	#	$? = 0 if found, 1 if not.
 
-	# QTS BusyBox 1.01 doesn't support `grep -m`, so extract first mention the hard-way with `head`.
+	# QTS BusyBox v1.01 doesn't support `grep -m`, so extract first mention the hard-way with `head`.
 
 	[[ -n "$1" ]] || return 1
 
-	/usr/bin/head -n1 <<< "$1" | /bin/sed "$r_regex_strip_upto_colon" | /bin/tr -s ' '
+	/usr/bin/head -n1 <<< "$1" | $c_sed "$r_regex_strip_upto_colon" | /bin/tr -s ' '
 
 	}
 
@@ -10510,12 +10526,16 @@ GetHardwareCpuBenchmark()
 	# QTS 4.3.3 has `sha1sum`, but no `sha256sum`.
 	# QTS 4.3.6 has both `sha1sum` and `sha256sum`.
 
-	# Use GNU `dd` because it generates speed statistics as stderr. BusyBox 1.01 `dd` does not generate stats at-all.
+	# Use GNU `dd` (or BusyBox v1.35.0 `dd`) because they generate speed statistics as stderr. BusyBox v1.01 `dd` does not generate stats at-all.
 
 	# Inputs: (global)
 	#	$$
-	#	$r_gnu_dd_cmd
-	#	$r_gnu_nice_cmd
+	#	$c_dd
+	#	$c_dirname
+	#	$c_grep
+	#	$c_nice
+	#	$c_renice
+	#	$c_sha1sum
 
 	local -i a
 	local -i b
@@ -10524,23 +10544,23 @@ GetHardwareCpuBenchmark()
 	a=-20		# Execute benchmark with highest priority.
 	b=16		# Maximum time-to-run is ~ 1 second on my slowest NAS (TS-220).
 
-	if [[ ! -x $r_gnu_dd_cmd ]]; then
-		printf "unable to measure, GNU 'dd' is unavailable"
+	if [[ $($c_dirname "$c_dd") == /bin || ! -x $c_dd ]]; then
+		printf "unable to measure, 'dd' is unavailable"
 
 		return 1
 	fi
 
-	if [[ -x $r_gnu_nice_cmd ]]; then
-		c=$({ $r_gnu_nice_cmd -$a $r_gnu_dd_cmd if=/dev/zero bs=1MB count=$b | /bin/sha1sum > /dev/null; } 2>&1)
-	elif [[ -x /bin/renice ]]; then
-		/bin/renice $a $$ &> /dev/null
+	if IsVarDefined c_nice && [[ -x $c_nice ]]; then
+		c=$({ $c_nice -$a $c_dd if=/dev/zero bs=1MB count=$b | $c_sha1sum > /dev/null; } 2>&1)
+	elif [[ -x $c_renice ]]; then
+		$c_renice $a $$ &> /dev/null
 
-		c=$({ $r_gnu_dd_cmd if=/dev/zero bs=1MB count=$b | /bin/sha1sum > /dev/null; } 2>&1)
+		c=$({ $c_dd if=/dev/zero bs=1MB count=$b | $c_sha1sum > /dev/null; } 2>&1)
 
-		/bin/renice 0 $$ &> /dev/null
+		$c_renice 0 $$ &> /dev/null
 	fi
 
-	c=$(/bin/grep copied <<< "$c" | /usr/bin/cut -d, -f4)
+	c=$($c_grep copied <<< "$c" | /usr/bin/cut -d, -f4)
 	c=${c//[[:blank:]]/}
 
 	if [[ -z $c ]]; then
@@ -10560,12 +10580,15 @@ GetHardwareVolumeBenchmark()
 
 	# Generate a basic write benchmark for the default userdata volume.
 
-	# Use GNU `dd` because it generates speed statistics as stderr. BusyBox 1.01 `dd` does not generate stats at-all.
+	# Use GNU `dd` (or BusyBox v1.35.0 `dd`) because they generate speed statistics as stderr. BusyBox v1.01 `dd` does not generate stats at-all.
 
 	# Inputs: (global)
 	#	$$
-	#	$r_gnu_dd_cmd
-	#	$r_gnu_nice_cmd
+	#	$c_dd
+	#	$c_dirname
+	#	$c_grep
+	#	$c_nice
+	#	$c_renice
 
 	local -i a
 	local b
@@ -10573,32 +10596,32 @@ GetHardwareVolumeBenchmark()
 	local d
 
 	a=-20		# Run benchmark with highest priority.
-	c=10k			# Maximum time-to-run is ~ 1 second on my slowest NAS (TS-220).
+	c=10k		# Maximum time-to-run is ~ 1 second on my slowest NAS (TS-220).
 	d=$(GetUserDefVol)/zero
 
-	if [[ -d $(/usr/bin/dirname "$d") ]]; then
+	if [[ $($c_dirname "$c_dd") == /bin || ! -x $c_dd ]]; then
+		printf "unable to measure, 'dd' is unavailable"
+
+		return 1
+	fi
+
+	if [[ -d $($c_dirname "$d") ]]; then
 		[[ -e $d ]] && /bin/rm -f "$d"
 
-		if [[ ! -x $r_gnu_dd_cmd ]]; then
-			printf "unable to measure, GNU 'dd' is unavailable"
+		if IsVarDefined c_nice && [[ -x $c_nice ]]; then
+			b=$($c_nice -$a $c_dd if=/dev/zero of=$d bs=8k count=$c 2>&1)
+		elif [[ -x $c_renice ]]; then
+			$c_renice $a $$ &> /dev/null
 
-			return 1
-		fi
+			b=$($c_dd if=/dev/zero of=$d bs=8k count=$c 2>&1)
 
-		if [[ -x $r_gnu_nice_cmd ]]; then
-			b=$($r_gnu_nice_cmd -$a $r_gnu_dd_cmd if=/dev/zero of=$d bs=8k count=$c 2>&1)
-		elif [[ -x /bin/renice ]]; then
-			/bin/renice $a $$ &> /dev/null
-
-			b=$($r_gnu_dd_cmd if=/dev/zero of=$d bs=8k count=$c 2>&1)
-
-			/bin/renice 0 $$ &> /dev/null
+			$c_renice 0 $$ &> /dev/null
 		fi
 
 		[[ -e $d ]] && /bin/rm -f "$d"
 	fi
 
-	b=$(/bin/grep copied <<< "$b" | /usr/bin/cut -d, -f4)
+	b=$($c_grep copied <<< "$b" | /usr/bin/cut -d, -f4)
 	b=${b//[[:blank:]]/}
 
 	if [[ -z $b ]]; then
@@ -10616,7 +10639,7 @@ GetHardwareVolumeBenchmark()
 GetNasArch()
 	{
 
-	/bin/uname -m
+	$c_uname -m
 
 	}
 
@@ -10660,18 +10683,18 @@ GetOsKernelName()
 	{
 
 	# Inputs: (global)
-	#	$r_gnu_uname_cmd
+	#	$c_uname
 
-	# NOTE: BusyBox 1.01 doesn't support `uname -o` (operating system).
+	# NOTE: BusyBox v1.01 doesn't support `uname -o` (operating system).
 
-	/bin/uname -o || { [[ -x $r_gnu_uname_cmd ]] && $r_gnu_uname_cmd -o ;} || /bin/uname
+	$c_uname -o || $c_uname
 
 	} 2> /dev/null
 
 GetOsKernelVersion()
 	{
 
-	/bin/uname -r
+	$c_uname -r
 
 	}
 
@@ -10687,7 +10710,7 @@ GetOsKernelPageSize()
 		b=$(( a / ( 2 ** 10 ) ))
 		printf '%skiB' "$b"
 	else
-		/bin/grep KernelPageSize /proc/1/smaps | /usr/bin/head -n1 | /usr/bin/cut -f2 -d':' | /bin/tr -d ' ' | /bin/sed "$r_regex_fix_kib"
+		$c_grep KernelPageSize /proc/1/smaps | /usr/bin/head -n1 | /usr/bin/cut -f2 -d':' | /bin/tr -d ' ' | $c_sed "$r_regex_fix_kib"
 	fi
 
 	}
@@ -10743,7 +10766,7 @@ GetUserLIBC()
 
 	local a
 
-	a=$(/sbin/ldd --version | /usr/bin/head -n1)
+	a=$($c_ldd --version | /usr/bin/head -n1)
 
 	printf '%s' "${a:4}"	# Trim 'ldd ' from front of string.
 
@@ -10752,41 +10775,9 @@ GetUserLIBC()
 GetUserLIBCCopyright()
 	{
 
-	/sbin/ldd --version | /bin/grep -i copyright | /bin/sed 's/\$//'
+	$c_ldd --version | $c_grep -i copyright | $c_sed 's/\$//'
 
 	}
-
-GetBusyBoxVersion()
-	{
-
-	/bin/busybox | /usr/bin/head -n1
-
-	}
-
-GetBusyBoxCopyright()
-	{
-
-	/bin/busybox | /usr/bin/head -n2 | /usr/bin/tail -n1
-
-	}
-
-GetBusyBoxFunctionCount()
-	{
-
-	local -i a
-
-	a=$(/bin/busybox --list 2> /dev/null | /usr/bin/wc -l)
-
-	if [[ -n $a ]] && IsInteger $a && (( a > 0 )); then
-		printf '%s' "$a"
-	else					# BusyBox 1.01 doesn't support the `--list` arg, but can get a rough count of included functions by counting the commas shown by the BusyBox help screen.
-		a=$(/bin/busybox)
-		a=${a//[!\,]/}		# Remove all chars except commas.
-
-		printf '%s' "${#a}"
-	fi
-
-	} 2> /dev/null
 
 GetOsSysLoad1MinAverage()
 	{
@@ -10831,7 +10822,7 @@ GetHardwareInstalledRAMkb()
 	# Outputs: (local)
 	#	stdout = string.
 
-	/bin/grep MemTotal /proc/meminfo | /bin/sed "$r_regex_process_ram"
+	$c_grep MemTotal /proc/meminfo | $c_sed "$r_regex_process_ram"
 
 	}
 
@@ -10848,7 +10839,7 @@ GetHardwareInstalledRAMgb()
 	local b
 	local c
 
-	a=$(/bin/grep MemTotal /proc/meminfo | /bin/sed "$r_regex_process_ram")
+	a=$($c_grep MemTotal /proc/meminfo | $c_sed "$r_regex_process_ram")
 
 	b=$(( (( a / 1024 ) * 1000 ) / 1024 ))
 
@@ -11085,8 +11076,8 @@ GetUserGitBranch()
 GetLessVersion()
 	{
 
-	if [[ -x $r_less_cmd ]]; then
-		$r_less_cmd -V | /usr/bin/head -n1 | /usr/bin/cut -d' ' -f2
+	if [[ -x $c_less ]]; then
+		$c_less -V | /usr/bin/head -n1 | /usr/bin/cut -d' ' -f2
 	else
 		printf unknown
 	fi
@@ -11270,8 +11261,8 @@ SaveActionResultMetrics()
 
 	# Remove previous action duration entry if one exists.
 
-	if [[ -s $r_action_times_pathfile ]] && /bin/grep "^$package_name|" < "$r_action_times_pathfile" &> /dev/null; then
-		/bin/sed -i "/^$package_name|/d" "$r_action_times_pathfile"
+	if [[ -s $r_action_times_pathfile ]] && $c_grep "^$package_name|" < "$r_action_times_pathfile" &> /dev/null; then
+		$c_sed -i "/^$package_name|/d" "$r_action_times_pathfile"
 	fi
 
 	# Add new action duration entry.
@@ -11314,7 +11305,7 @@ _QPKG:status_()
 
 	# Inputs: (global)
 	#	$qpkg_name
-	#	$r_gnu_timeout_cmd
+	#	$c_timeout
 	#	$r_log_path
 	#	$r_qpkg_status_check_timeout_seconds
 	#	$r_status_log_file
@@ -11366,8 +11357,8 @@ _QPKG:status_()
 
 		local -r r_local_pathfile
 
-		if [[ -x $r_gnu_timeout_cmd ]]; then	# Run 'status' query with GNU `timeout` (if-possible).
-			$r_gnu_timeout_cmd "$r_qpkg_status_check_timeout_seconds" /bin/sh -c "$b \"$r_local_pathfile\" status"
+		if IsVarDefined c_timeout && [[ -x $c_timeout ]]; then		# Run 'status' query with `timeout` (if-possible).
+			$c_timeout "$r_qpkg_status_check_timeout_seconds" /bin/sh -c "$b \"$r_local_pathfile\" status"
 			z=$?
 		else
 			Executer "$b \"$r_local_pathfile\" status" "$r_log_pathfile" log:failure-only
@@ -11390,6 +11381,9 @@ _QPKG:status_()
 	#	137	if COMMAND (or timeout itself) is sent the KILL (9) signal (128+9).
 	#	-	the exit status of COMMAND otherwise.
 
+	# NOTE: BusyBox v1.35.0 `timeout` returncodes are different.
+	#	143	if COMMAND times out, and --preserve-status is not specified.
+
 	case $z in
 		0)
 			SendPackageStateChange ISactive
@@ -11397,7 +11391,7 @@ _QPKG:status_()
 		1)
 			SendPackageStateChange ISNTactive
 			;;
-		124)
+		124|143)
 			SendPackageStateChange ISslow
 			;;
 		*)
@@ -11582,11 +11576,11 @@ _QPKG:download_()
 
 	# Compound.
 
-		r_remote_filename=$(/usr/bin/basename "$r_remote_url")
+		r_remote_filename=$($c_basename "$r_remote_url")
 
 		r_local_pathfile=$r_qpkg_download_path/$r_remote_filename
 
-		r_local_filename=$(/usr/bin/basename "$r_local_pathfile")
+		r_local_filename=$($c_basename "$r_local_pathfile")
 
 	local -r r_local_filename
 	local -r r_local_pathfile
@@ -11657,12 +11651,12 @@ _QPKG:download_()
 
 		/bin/rm -f "$r_log_pathfile" 2> /dev/null
 
-		Executer "/sbin/curl $curl_insecure_opt --location --output \"$r_local_pathfile\" \"$r_remote_url\"" "$r_log_pathfile" log:failure-only
+		Executer "$c_curl $curl_insecure_opt --location --output \"$r_local_pathfile\" \"$r_remote_url\"" "$r_log_pathfile" log:failure-only
 		z=$?
 
 		if (( z == 0 )); then
 			if FileMatchesMD5 "$r_local_pathfile" "$r_remote_hash"; then
-				[[ $(Lowercase "${r_local_pathfile##*.}") = zip ]] && /usr/bin/unzip -nq "$r_local_pathfile" -d "$r_qpkg_download_path"
+				[[ $(Lowercase "${r_local_pathfile##*.}") = zip ]] && $c_unzip -nq "$r_local_pathfile" -d "$r_qpkg_download_path"
 				SaveActionResultMetrics ok
 				SendPackageStateChange ISdownloaded
 				MarkActionForkAsDoneOk
@@ -11699,7 +11693,7 @@ _QPKG:install_()
 	#	$r_install_log_file
 	#	$r_log_path
 	#	$r_nas_arch
-	#	$r_opkg_cmd
+	#	$c_opkg
 	#	$useropt_debug
 	#	$useropt_verbose
 
@@ -11781,7 +11775,7 @@ _QPKG:install_()
 	LogQpkgServiceResult
 	IsQpkgDbWillLog && ! QpkgServiceResultWasOk && z=1
 
-	[[ $qpkg_name = Entware ]] && IsNtCriticalFile $r_opkg_cmd && z=1	# Entware installation has failed.
+	[[ $qpkg_name = Entware ]] && IsNtCriticalFile $c_opkg && z=1	# Entware installation has failed.
 
 	if (( z == 0 || z == 10 )); then	# '0' or '10' from a QPKG install/reinstall/upgrade is OK, but also includes user-aborts.
 		SaveActionResultMetrics ok "v$(GetQpkgInstalledVer)"
@@ -11826,7 +11820,7 @@ _QPKG:reinstall_()
 	#	$qpkg_name
 	#	$r_action_log_path
 	#	$r_log_path
-	#	$r_opkg_cmd
+	#	$c_opkg
 	#	$r_reinstall_log_file
 	#	$useropt_debug
 
@@ -11884,9 +11878,9 @@ _QPKG:reinstall_()
 	DebugAsProcActionPackageName
 
 	IsDebug && a+='DEBUG_QPKG=true '
-	IsValidQpkgInstalled && a+="QINSTALL_PATH=$(/usr/bin/dirname "$(GetQpkgInstalledPath)") "
+	IsValidQpkgInstalled && a+="QINSTALL_PATH=$($c_dirname "$(GetQpkgInstalledPath)") "
 
-#	Executer "${a}/bin/sh $r_local_pathfile" "$r_log_path/$(/usr/bin/basename "$r_local_pathfile").$r_reinstall_log_file" log:failure-only 10
+#	Executer "${a}/bin/sh $r_local_pathfile" "$r_log_path/$($c_basename "$r_local_pathfile").$r_reinstall_log_file" log:failure-only 10
 
 	KludgeExecuter "$a /bin/sh \"$r_local_pathfile\"" "$r_log_pathfile" log:failure-only 10
 	z=$?
@@ -11894,7 +11888,7 @@ _QPKG:reinstall_()
 	LogQpkgServiceResult
 	IsQpkgDbWillLog && ! QpkgServiceResultWasOk && z=1
 
-	[[ $qpkg_name = Entware ]] && IsNtCriticalFile $r_opkg_cmd && z=1
+	[[ $qpkg_name = Entware ]] && IsNtCriticalFile $c_opkg && z=1
 
 	if (( z == 0 || z == 10 )); then	# '0' or '10' from a QPKG install/reinstall/upgrade is OK, but also includes aborts.
 		SaveActionResultMetrics ok "v$(GetQpkgInstalledVer)"
@@ -12083,9 +12077,9 @@ _QPKG:upgrade_()
 
 	prev_ver=$(GetQpkgInstalledVer)
 	IsDebug && a+='DEBUG_QPKG=true '
-	IsValidQpkgInstalled && a+="QINSTALL_PATH=$(/usr/bin/dirname "$(GetQpkgInstalledPath "$qpkg_name")") "
+	IsValidQpkgInstalled && a+="QINSTALL_PATH=$($c_dirname "$(GetQpkgInstalledPath "$qpkg_name")") "
 
-#	Executer "${a}/bin/sh $r_local_pathfile" "$r_log_path/$(/usr/bin/basename "$r_local_pathfile").$r_upgrade_log_file" log:failure-only 10
+#	Executer "${a}/bin/sh $r_local_pathfile" "$r_log_path/$($c_basename "$r_local_pathfile").$r_upgrade_log_file" log:failure-only 10
 
 	KludgeExecuter "$a /bin/sh \"$r_local_pathfile\"" "$r_log_pathfile" log:failure-only 10
 	z=$?
@@ -12093,7 +12087,7 @@ _QPKG:upgrade_()
 	LogQpkgServiceResult
 	IsQpkgDbWillLog && ! QpkgServiceResultWasOk && z=1
 
-	[[ $qpkg_name = Entware ]] && IsNtCriticalFile $r_opkg_cmd && z=1
+	[[ $qpkg_name = Entware ]] && IsNtCriticalFile $c_opkg && z=1
 
 	if (( z== 0 || z == 10 )); then	# '0' or '10' from a QPKG install/reinstall/upgrade is OK, but also includes aborts.
 		SendPackageStateChange ISNTupgradable
@@ -13757,7 +13751,7 @@ GetQpkgDbPathFilename()
 	a=$(GetQpkgDbURL)
 	[[ -n $a ]] || return
 	[[ $(Lowercase "${a##*.}") != qpkg ]] && a=${a%.*}.qpkg		# Swap 'zip' for 'qpkg' here (only for compatibilty with 'QDK.zip').
-	printf '%s' "$r_qpkg_download_path/$(/usr/bin/basename "$a")"
+	printf '%s' "$r_qpkg_download_path/$($c_basename "$a")"
 
 	return 0
 
@@ -14911,7 +14905,7 @@ IsOsQNAP()
 IsQuTS()
 	{
 
-	/bin/grep zfs /proc/filesystems
+	$c_grep zfs /proc/filesystems
 
 	} &> /dev/null
 
@@ -14944,7 +14938,7 @@ IsOsCanAsyncQpkgActions()
 IsOsCanSecureDownload()
 	{
 
-	# NOTE: `/sbin/curl` with SSL certificate verification enabled:
+	# NOTE: `$c_curl` with SSL certificate verification enabled:
 	# - fails in:
 	#		QTS 4.2.6
 	#		QTS 4.4.1
@@ -15074,9 +15068,9 @@ IsOsCanSudo()
 IsOsCanSedExtRegex()
 	{
 
-	# Test if QTS `/bin/sed` can handle extended regexes (early BusyBox versions like 1.01 cannot):
+	# Test if `sed` can handle extended regexes (early BusyBox versions like v1.01 cannot):
 
-	(( $(echo -en "\033[1;97ma" | /bin/sed -r "$r_regex_strip_ansi" | /usr/bin/wc -c) == 1 ))
+	(( $(echo -en "\033[1;97ma" | $c_sed -r "$r_regex_strip_ansi" | $c_wc -c) == 1 ))
 
 	}
 
@@ -15084,9 +15078,10 @@ IsOsCanAutowidthTableColumns()
 	{
 
 	# Inputs: (global)
-	#	$r_gnu_awk_cmd
+	#	$c_awk
+	#	$c_dirname
 
-	[[ -x $r_gnu_awk_cmd ]]
+	[[ $($c_dirname "$c_awk") != /bin && -x $c_awk ]]
 
 	}
 
@@ -15121,14 +15116,14 @@ IsOsAllowUnofficialPackages()
 IsOsStarting()
 	{
 
-	/bin/ps | /bin/grep '/bin/sh /etc/init.d/rcS' | /bin/grep -v grep
+	/bin/ps | $c_grep '/bin/sh /etc/init.d/rcS' | $c_grep -v grep
 
 	} &> /dev/null
 
 IsOsStopping()
 	{
 
-	/bin/ps | /bin/grep '/bin/sh /etc/init.d/rcK' | /bin/grep -v grep
+	/bin/ps | $c_grep '/bin/sh /etc/init.d/rcK' | $c_grep -v grep
 
 	} &> /dev/null
 
@@ -15136,7 +15131,7 @@ IsOsStartingPackages()
 	{
 
 	if IsOsCanAsyncQpkgActions; then
-		/bin/ps | /bin/grep '/usr/local/sbin/qpkg_service start' | /bin/grep -v grep
+		/bin/ps | $c_grep '/usr/local/sbin/qpkg_service start' | $c_grep -v grep
 	else
 		IsOsStarting
 	fi
@@ -15147,7 +15142,7 @@ IsOsStoppingPackages()
 	{
 
 	if IsOsCanAsyncQpkgActions; then
-		/bin/ps | /bin/grep '/usr/local/sbin/qpkg_service stop' | /bin/grep -v grep
+		/bin/ps | $c_grep '/usr/local/sbin/qpkg_service stop' | $c_grep -v grep
 	else
 		IsOsStopping
 	fi
@@ -15350,7 +15345,7 @@ IsQpkgBackupExist()
 		# If backup file is 500MiB or-less, make a copy of it.
 		# If it's larger than this, move it (to copy it would take an unacceptably long time).
 
-		if (( $(/usr/bin/stat -c %s "$old") <= ( 500 * ( 2 ** 20 ) ) )); then
+		if (( $($c_stat -c %s "$old") <= ( 500 * ( 2 ** 20 ) ) )); then
 			/usr/bin/cp "$old" "$new"
 		else
 			/bin/mv "$old" "$new"
@@ -15865,7 +15860,7 @@ IsQpkgInstalled()
 
 	a=${1:-${qpkg_name:?${FUNCNAME[0]}(): $e_nopnm}}
 
-#	/bin/grep "\[$a\]" /etc/config/qpkg.conf
+#	$c_grep "\[$a\]" /etc/config/qpkg.conf
 	[[ $(/sbin/getcfg "$a" Name -d undefined -f /etc/config/qpkg.conf) = "$a" ]]
 
 	} > /dev/null
@@ -16172,13 +16167,27 @@ IsAnsiStrippingSupported()
 
 	# Can ANSI codes be removed from text with available utilities?
 
-	if IsOsSedExtRegexSupported; then
-		true
-	elif [[ -x /opt/bin/sed && -L /opt/etc/passwd ]]; then		# Try to ensure Entware is active first.
-		true
-	else
-		false
-	fi
+	IsOsSedExtRegexSupported
+
+	}
+
+IsVarDefined()
+	{
+
+	# Inputs: (local)
+	#	$1 = variable name to test.
+
+	# Outputs: (local)
+	#	$? = true if $1 is defined, false if not.
+
+	[[ -n ${!1:-} && ${!1:-undefined} != undefined ]]
+
+	} &> /dev/null
+
+IsNtVarDefined()
+	{
+
+	! IsVarDefined ${1:-}
 
 	}
 
@@ -16192,7 +16201,7 @@ IsHaveSingleQuote()
 	#	$? = true if $1 contains a single quote.
 	#	$? = false if $1 does not contain a single quote.
 
-	/bin/grep "'" <<< "${1:-}"
+	$c_grep "'" <<< "${1:-}"
 
 	} &> /dev/null
 
@@ -16229,7 +16238,7 @@ IsReportLargerThanViewport()
 	UpdateSessionRows
 	UpdateSessionColumns
 
-	(( $(/usr/bin/wc -l < "$1") >= sess_rows || $(StripANSICodes "$(< "$1")" | /usr/bin/wc -L) > sess_columns ))
+	(( $($c_wc -l < "$1") >= sess_rows || $(StripANSICodes "$(< "$1")" | $c_wc -L) > sess_columns ))
 
 	}
 
@@ -16468,8 +16477,8 @@ MakePath()
 	# Outputs: (global)
 	#	$show_suggest_raise_issue
 
-	ConfirmVarIsDefined 1 "${1:-}" "$e_nopth" || return
-	ConfirmVarIsDefined 2 "${2:-}" "$e_norea" || return
+	ConfirmIsVarDefined 1 "${1:-}" "$e_nopth" || return
+	ConfirmIsVarDefined 2 "${2:-}" "$e_norea" || return
 
 	if ! /bin/mkdir -p "$1"; then
 		ShowAsError "unable to create $2 path $(FormatFileName "$1") $(FormatExitcode "$?")"
@@ -16496,22 +16505,22 @@ ClearPath()
 	# Inputs: (global)
 	#	$e_nopth
 
-	ConfirmVarIsDefined 1 "${1:-}" "$e_nopth" || return
-	ConfirmVarIsDefined 2 "${2:-}" "$e_nopth" || return
+	ConfirmIsVarDefined 1 "${1:-}" "$e_nopth" || return
+	ConfirmIsVarDefined 2 "${2:-}" "$e_nopth" || return
 
 	local parent
 	local target
 
 	parent=$1
-	target=$(/usr/bin/basename "$2")
+	target=$($c_basename "$2")
 
-	ConfirmVarIsDefined target "${target:-}" "$e_nopth" || return
+	ConfirmIsVarDefined target "${target:-}" "$e_nopth" || return
 
 	[[ -d $parent/$target ]] && /bin/rm -rf "${parent:?}/${target:?}"/*
 
 	}
 
-ConfirmVarIsDefined()
+ConfirmIsVarDefined()
 	{
 
 	# Inputs: (local)
@@ -16545,7 +16554,7 @@ FileCountAll()
 
 	[[ -n ${1:-} ]] || return
 
-	compgen -G "$1/*" | /usr/bin/wc -l | /bin/sed 's/^ *//'		# `compgen` usage found here: https://stackoverflow.com/a/6364244
+	compgen -G "$1/*" | $c_wc -l | $c_sed 's/^ *//'		# `compgen` usage found here: https://stackoverflow.com/a/6364244
 
 	}
 
@@ -16559,7 +16568,7 @@ FileCountSpec()
 
 	[[ -n ${1:-} ]] || return
 
-	compgen -G "$1" | /usr/bin/wc -l | /bin/sed 's/^ *//'		# `compgen` usage found here: https://stackoverflow.com/a/6364244
+	compgen -G "$1" | $c_wc -l | $c_sed 's/^ *//'		# `compgen` usage found here: https://stackoverflow.com/a/6364244
 
 	}
 
@@ -16582,9 +16591,9 @@ PidLogger()														# directive:omit-from-production
 		return													# directive:omit-from-production
 	fi															# directive:omit-from-production
 
-	printf "[%s] stage: '%-20s' ppid: '%-5s' pid: '%-5s' cmd: '%s'\n" "$(/bin/date)" "$1" "$3" "$2" "$4" >> "$a"	# directive:omit-from-production
-# printf "[%s] stage: '%-20s' pid: '%-5s' cmdline: '%s'\n" "$(/bin/date)" "$1" "$2" "$(/bin/tr '\0' ' ' < /proc/$2/cmdline)" >> $r_sys_log_path/sherpa/pids/PidLogger-pid-$2.log	# directive:omit-from-production
-# printf "[%s] stage: '%-20s' ppid: '%-5s' cmdline: '%s'\n" "$(/bin/date)" "$1" "$3" "$(/bin/tr '\0' ' ' < /proc/$3/cmdline)" >> $r_sys_log_path/sherpa/pids/PidLogger-pid-$3.log	# directive:omit-from-production
+	printf "[%s] stage: '%-20s' ppid: '%-5s' pid: '%-5s' cmd: '%s'\n" "$($c_date)" "$1" "$3" "$2" "$4" >> "$a"	# directive:omit-from-production
+# printf "[%s] stage: '%-20s' pid: '%-5s' cmdline: '%s'\n" "$($c_date)" "$1" "$2" "$(/bin/tr '\0' ' ' < /proc/$2/cmdline)" >> $r_sys_log_path/sherpa/pids/PidLogger-pid-$2.log	# directive:omit-from-production
+# printf "[%s] stage: '%-20s' ppid: '%-5s' cmdline: '%s'\n" "$($c_date)" "$1" "$3" "$(/bin/tr '\0' ' ' < /proc/$3/cmdline)" >> $r_sys_log_path/sherpa/pids/PidLogger-pid-$3.log	# directive:omit-from-production
 
 	}															# directive:omit-from-production
 
@@ -16639,12 +16648,12 @@ Executer()
 	if IsDebug; then
 		# https://stackoverflow.com/a/1221844
 
-		r_executer_log_pipe=$r_sys_run_path/pipe-$(/bin/date +%s%N)
+		r_executer_log_pipe=$r_sys_run_path/pipe-$($c_date +%s%N)
 
 		local -r r_executer_log_pipe
 
 		/bin/mknod "$r_executer_log_pipe" p
-		/usr/bin/tee "$r_log_pathfile" < "$r_executer_log_pipe" &
+		$c_tee "$r_log_pathfile" < "$r_executer_log_pipe" &
 
 		eval "$1" > "$r_executer_log_pipe" 2>&1
 		z=$?
@@ -16724,7 +16733,7 @@ KludgeExecuter()
 	z=0
 
 	if IsVerbose; then
-		eval "$a 2>&1 | /usr/bin/tee $2" &				# Force background process here, and capture PID. NOTE: stdout is buffered here.
+		eval "$a 2>&1 | $c_tee $2" &				# Force background process here, and capture PID. NOTE: stdout is buffered here.
 	else
 		eval "$a" > "$2" 2>&1 &							# Force background process here, and capture PID.
 	fi
@@ -16770,7 +16779,7 @@ FindPid()
 	#	$? = 0 (found) or 1 (not found)
 	#	stdout = PID
 
-	ConfirmVarIsDefined 1 "${1:-}" "$e_nostr" || return
+	ConfirmIsVarDefined 1 "${1:-}" "$e_nostr" || return
 
 	local -a args
 	local -i loop_count
@@ -16846,7 +16855,7 @@ DeDupeWords()
 
 	[[ -n ${1:-} ]] || return
 
-	/bin/tr ' ' '\n' <<< "$1" | /usr/bin/sort | /bin/uniq | /bin/tr '\n' ' ' | /bin/sed "$r_regex_strip_lead_whitespace;$r_regex_strip_tail_whitespace"
+	/bin/tr ' ' '\n' <<< "$1" | $c_sort | /bin/uniq | /bin/tr '\n' ' ' | $c_sed "$r_regex_strip_lead_whitespace;$r_regex_strip_tail_whitespace"
 
 	}
 
@@ -16879,7 +16888,7 @@ FileMatchesMD5()
 #
 #	[[ -n ${1:-} && -e $1 ]] || return
 #
-#	/usr/bin/stat "$1" -c %Y
+#	$c_stat "$1" -c %Y
 #
 #	}
 
@@ -16896,7 +16905,7 @@ FileLastStatusChangeEpoch()
 
 	[[ -n ${1:-} && -e $1 ]] || return
 
-	/usr/bin/stat "$1" -c %Z
+	$c_stat "$1" -c %Z
 
 	}
 
@@ -17055,7 +17064,7 @@ FormatAsThous()
 FormatAsIsoBytes()
 	{
 
-	/bin/awk 'BEGIN{ u[0]="B"; u[1]="kB"; u[2]="MB"; u[3]="GB"} { n = $1; i = 0; while(n > 1000) { i+=1; n= int((n/1000)+0.5) } print n u[i] } ' <<< "${1:-}"
+	$c_awk 'BEGIN{ u[0]="B"; u[1]="kB"; u[2]="MB"; u[3]="GB"} { n = $1; i = 0; while(n > 1000) { i+=1; n= int((n/1000)+0.5) } print n u[i] } ' <<< "${1:-}"
 
 	}
 
@@ -17619,7 +17628,7 @@ DebugDetectTabld()
 	elif [[ ${3:-} = ' ' ]]; then		# If $3 is only a whitespace then print $2 with trailing colon and 'none' as third field.
 		DebugAsDetect "$(printf "%${r_debug_log_first_column_width}s: %${r_debug_log_second_column_width}s: none\n" "${1:-}" "${2:-}")"
 	elif [[ ${3: -1} = ' ' ]]; then		# If $3 has a trailing whitespace then print $3 without the trailing whitespace.
-		DebugAsDetect "$(printf "%${r_debug_log_first_column_width}s: %${r_debug_log_second_column_width}s: %-s\n" "${1:-}" "${2:-}" "$(/bin/sed 's/ *$//' <<< "${3:-}")")"
+		DebugAsDetect "$(printf "%${r_debug_log_first_column_width}s: %${r_debug_log_second_column_width}s: %-s\n" "${1:-}" "${2:-}" "$($c_sed 's/ *$//' <<< "${3:-}")")"
 	else
 		DebugAsDetect "$(printf "%${r_debug_log_first_column_width}s: %${r_debug_log_second_column_width}s: %-s\n" "${1:-}" "${2:-}" "${3:-}")"
 	fi
@@ -17636,7 +17645,7 @@ DebugInfoTabld()
 	elif [[ ${3:-} = ' ' ]]; then		# If $3 is only a whitespace then print $2 with trailing colon and 'none' as third field.
 		DebugAsInfo "$(printf "%${r_debug_log_first_column_width}s: %${r_debug_log_second_column_width}s: none\n" "${1:-}" "${2:-}")"
 	elif [[ ${3: -1} = ' ' ]]; then		# If $3 has a trailing whitespace then print $3 without the trailing whitespace.
-		DebugAsInfo "$(printf "%${r_debug_log_first_column_width}s: %${r_debug_log_second_column_width}s: %-s\n" "${1:-}" "${2:-}" "$(/bin/sed 's/ *$//' <<< "${3:-}")")"
+		DebugAsInfo "$(printf "%${r_debug_log_first_column_width}s: %${r_debug_log_second_column_width}s: %-s\n" "${1:-}" "${2:-}" "$($c_sed 's/ *$//' <<< "${3:-}")")"
 	else
 		DebugAsInfo "$(printf "%${r_debug_log_first_column_width:=1}s: %${r_debug_log_second_column_width:=1}s: %-s\n" "${1:-}" "${2:-}" "${3:-}")"
 	fi
@@ -17653,7 +17662,7 @@ DebugWarningTabld()
 	elif [[ ${3:-} = ' ' ]]; then		# If $3 is only a whitespace then print $2 with trailing colon and 'none' as third field
 		DebugAsWarn "$(printf "%${r_debug_log_first_column_width}s: %${r_debug_log_second_column_width}s: none\n" "${1:-}" "${2:-}")"
 	elif [[ ${3: -1} = ' ' ]]; then		# If $3 has a trailing whitespace then print $3 without the trailing whitespace
-		DebugAsWarn "$(printf "%${r_debug_log_first_column_width}s: %${r_debug_log_second_column_width}s: %-s\n" "${1:-}" "${2:-}" "$(/bin/sed 's/ *$//' <<< "${3:-}")")"
+		DebugAsWarn "$(printf "%${r_debug_log_first_column_width}s: %${r_debug_log_second_column_width}s: %-s\n" "${1:-}" "${2:-}" "$($c_sed 's/ *$//' <<< "${3:-}")")"
 	else
 		DebugAsWarn "$(printf "%${r_debug_log_first_column_width}s: %${r_debug_log_second_column_width}s: %-s\n" "${1:-}" "${2:-}" "${3:-}")"
 	fi
@@ -17670,7 +17679,7 @@ DebugErrorTabld()
 	elif [[ ${3:-} = ' ' ]]; then		# If $3 is only a whitespace then print $2 with trailing colon and 'none' as third field.
 		DebugAsError "$(printf "%${r_debug_log_first_column_width}s: %${r_debug_log_second_column_width}s: none\n" "${1:-}" "${2:-}")"
 	elif [[ ${3: -1} = ' ' ]]; then		# If $3 has a trailing whitespace then print $3 without the trailing whitespace.
-		DebugAsError "$(printf "%${r_debug_log_first_column_width}s: %${r_debug_log_second_column_width}s: %-s\n" "${1:-}" "${2:-}" "$(/bin/sed 's/ *$//' <<< "${3:-}")")"
+		DebugAsError "$(printf "%${r_debug_log_first_column_width}s: %${r_debug_log_second_column_width}s: %-s\n" "${1:-}" "${2:-}" "$($c_sed 's/ *$//' <<< "${3:-}")")"
 	else
 		DebugAsError "$(printf "%${r_debug_log_first_column_width}s: %${r_debug_log_second_column_width}s: %-s\n" "${1:-}" "${2:-}" "${3:-}")"
 	fi
@@ -17911,7 +17920,7 @@ ConvertSecondsToFullDate()
 	# Outputs: (local)
 	#	stdout = real date.
 
-	/bin/date -d @"${1:-}" "$r_extended_datetime_format"
+	$c_date -d @"${1:-}" "$r_extended_datetime_format"
 
 	} 2> /dev/null
 
@@ -17924,7 +17933,7 @@ ConvertSecondsToTime()
 	# Outputs: (local)
 	#	stdout = time component only.
 
-	/bin/date -d @"${1:-}" '+%-l:%M:%S %p' | /bin/tr -s ' '
+	$c_date -d @"${1:-}" '+%-l:%M:%S %p' | /bin/tr -s ' '
 
 	} 2> /dev/null
 
@@ -18073,7 +18082,7 @@ ConvertLongDateAsHuman()
 		return 1
 	fi
 
-	printf '%s-%s %s' "$c" "$(/bin/date -d 2025-$b-01 '+%B')" "${a::4}"
+	printf '%s-%s %s' "$c" "$($c_date -d 2025-$b-01 '+%B')" "${a::4}"
 
 	}
 
@@ -18105,16 +18114,16 @@ ConvertAsSmartDate()
 
 	case ${#a} in
 		6)		# Assume input is datecode, so convert to extended date format.
-			b=$(/bin/date -d "${a::2}-${a:2:2}-${a:4:2}" "$r_extended_date_format")
+			b=$($c_date -d "${a::2}-${a:2:2}-${a:4:2}" "$r_extended_date_format")
 			;;
 		7)		# Assume input is datecode with a 'v' prefix, so convert to extended date format.
-			b=$(/bin/date -d "${a:1:2}-${a:3:2}-${a:5:2}" "$r_extended_date_format")
+			b=$($c_date -d "${a:1:2}-${a:3:2}-${a:5:2}" "$r_extended_date_format")
 			;;
 		8)		# Assume input is longdatecode, so convert to extended date format.
-			b=$(/bin/date -d ${a::4}-${a:4:2}-${a:6:2} "$r_extended_date_format")
+			b=$($c_date -d ${a::4}-${a:4:2}-${a:6:2} "$r_extended_date_format")
 			;;
 		10)		# Assume input is epoch time, so convert to full date format.
-			b=$(/bin/date -d @"$a" "$r_extended_datetime_format")
+			b=$($c_date -d @"$a" "$r_extended_datetime_format")
 	esac
 
 	if [[ -n $b ]]; then
@@ -18136,7 +18145,7 @@ ConvertNowToFullDate()
 	# Outputs: (local)
 	#	stdout = real date.
 
-	/bin/date "$r_extended_datetime_format"
+	$c_date "$r_extended_datetime_format"
 
 	} 2> /dev/null
 
@@ -18146,7 +18155,7 @@ ConvertNowToSeconds()
 	# Outputs: (local)
 	#	stdout = current epoch seconds.
 
-	/bin/date +%s
+	$c_date +%s
 
 	} 2> /dev/null
 
@@ -18166,7 +18175,7 @@ ConvertNowToNanoseconds()
 	# Outputs: (local)
 	#	stdout = epoch nanoseconds.
 
-	/bin/date +%s%N
+	$c_date +%s%N
 
 	} 2> /dev/null
 
@@ -18726,9 +18735,9 @@ ShowAsIterativeProgress()
 	#	$5 = suffix2		"packages"
 	#	$6 (optional) = expected action duration: 'long', 'short' (default)
 
-	ConfirmVarIsDefined 1 "${1:-}" "$e_noopr" || return
-	ConfirmVarIsDefined 3 "${3:-}" "$e_nostr" || return
-	ConfirmVarIsDefined 5 "${5:-}" "$e_nostr" || return
+	ConfirmIsVarDefined 1 "${1:-}" "$e_noopr" || return
+	ConfirmIsVarDefined 3 "${3:-}" "$e_nostr" || return
+	ConfirmIsVarDefined 5 "${5:-}" "$e_nostr" || return
 
 	local -i a
 	local -i b
@@ -18782,8 +18791,8 @@ ShowAsActionLogDetail()
 	#	$7 = package type					'QPKG', 'IPK', etc ...
 	#	$8 = quantity						number of packages affected.
 
-	ConfirmVarIsDefined 2 "${2:-}" "$e_nopnm" || return
-	ConfirmVarIsDefined 7 "${7:-}" "$e_nostr" || return
+	ConfirmIsVarDefined 2 "${2:-}" "$e_nopnm" || return
+	ConfirmIsVarDefined 7 "${7:-}" "$e_nostr" || return
 
 	local package_type
 	local quantity_msg
@@ -18802,7 +18811,7 @@ ShowAsActionLogDetail()
 			quantity_msg=$8' '
 	esac
 
-	ConfirmVarIsDefined 8 "${8:-}" "$e_noval" || return
+	ConfirmIsVarDefined 8 "${8:-}" "$e_noval" || return
 
 	case ${4:-} in
 		er)
@@ -18815,7 +18824,7 @@ ShowAsActionLogDetail()
 						;;
 					*)
 						if IsQpkgDbWillLog "$2"; then
-							DisplayAsIndentActionResultDurationReason "$3" "$2 $package_type" "$5" "for more information: /etc/init.d/$(/usr/bin/basename "$(GetQpkgServicePathFile "$2")") log"
+							DisplayAsIndentActionResultDurationReason "$3" "$2 $package_type" "$5" "for more information: /etc/init.d/$($c_basename "$(GetQpkgServicePathFile "$2")") log"
 						else
 							DisplayAsIndentActionResultDurationReason "$3" "$2 $package_type" "$5" "\"$6\""
 						fi
@@ -19218,16 +19227,16 @@ Tableise()
 	#	https://unix.stackexchange.com/a/121139/259233
 
 	# Requires GNU `awk`.
-	# BusyBox `awk` fails with:
+	# QTS BusyBox `awk` fails with:
 	#	awk: cmd. line:13: %*x formats are not supported
 
 	# Inputs: (global)
-	#	$r_gnu_awk_cmd
+	#	$c_awk
 	#	$r_report_column_spacing
 
-	[[ -x $r_gnu_awk_cmd ]] || return
+	[[ $($c_dirname "$c_awk") != /bin && -x $c_awk ]] || return
 
-	$r_gnu_awk_cmd '{
+	$c_awk '{
 		nf[NR]=NF
 		for (i = 1; i <= NF; i++) {
 			cell[NR,i] = $i
@@ -19262,7 +19271,7 @@ StripANSICodes()
 	# QTS 4.2.6 BusyBox `sed` doesn't fully support extended-regexes, so code-stripping only works with a real `sed`.
 
 	if IsOsSedExtRegexSupported; then
-		echo -en "${1:-}" | /bin/sed -r "$r_regex_strip_ansi"					# https://superuser.com/a/380778
+		echo -en "${1:-}" | $c_sed -r "$r_regex_strip_ansi"					# https://superuser.com/a/380778
 	elif [[ -x /opt/bin/sed && -L /opt/etc/passwd ]]; then		# Try to ensure Entware is active first.
 		echo -en "${1:-}" | /opt/bin/sed -r "$r_regex_strip_ansi"				# https://superuser.com/a/380778
 	else
@@ -19534,7 +19543,7 @@ ShowKeystrokes()
 SetOsPauseMethod()
 	{
 
-	# `sleep 0.1` isn't supported in QTS BusyBox 1.01 and `usleep` isn't in QTS BusyBox 1.24
+	# `sleep 0.1` isn't supported in QTS BusyBox v1.01 and `usleep` isn't in QTS BusyBox v1.24
 	# So, test if an alternative method can be used, then apply it to $_pause_method.
 
 	# Inputs: (global)
@@ -19594,7 +19603,7 @@ ConvertDecimalSecondsToMicroseconds()
 
 	# Convert decimal seconds to microseconds.
 
-	# In pure Bash 3.2 because QTS BusyBox 1.01 `awk` doesn't support mathematical calcs like:
+	# In pure Bash 3.2 because QTS BusyBox v1.01 `awk` doesn't support mathematical calcs like:
 	#	awk -v d="$1" 'BEGIN {print d*10^6}'
 	# So, convert the hard way.
 
@@ -19636,11 +19645,11 @@ RefreshArchive()
 	# Outputs: (global)
 	#	$extracted = true : file was successfully extracted from archive. This will trigger post-extraction processing.
 
-	ConfirmVarIsDefined archive_name "${archive_name:-}" "$e_nonam" || return
-	ConfirmVarIsDefined archive_pathfile "${archive_pathfile:-}" "$e_nopfi" || return
-	ConfirmVarIsDefined archive_url "${archive_url:-}" "$e_nourl" || return
-	ConfirmVarIsDefined dont_refresh_pathfile "${dont_refresh_pathfile:-}" "$e_nopfi" || return
-	ConfirmVarIsDefined target_pathfile "${target_pathfile:-}" "$e_nopfi" || return
+	ConfirmIsVarDefined archive_name "${archive_name:-}" "$e_nonam" || return
+	ConfirmIsVarDefined archive_pathfile "${archive_pathfile:-}" "$e_nopfi" || return
+	ConfirmIsVarDefined archive_url "${archive_url:-}" "$e_nourl" || return
+	ConfirmIsVarDefined dont_refresh_pathfile "${dont_refresh_pathfile:-}" "$e_nopfi" || return
+	ConfirmIsVarDefined target_pathfile "${target_pathfile:-}" "$e_nopfi" || return
 
 	FuncInit
 
@@ -19689,7 +19698,7 @@ RefreshArchive()
 		DebugAsProc "download '$archive_name' archive file ..."
 
 		IsOsCanSecureDownload || curl_insecure_opt=' --insecure'
-		/sbin/curl --silent --location --fail $curl_insecure_opt "$archive_url" > "$archive_pathfile" 2> /dev/null
+		$c_curl --silent --location --fail $curl_insecure_opt "$archive_url" > "$archive_pathfile" 2> /dev/null
 
 		if IsFile "$archive_pathfile"; then
 			DebugAsDone 'downloaded OK'
@@ -20134,14 +20143,14 @@ IsSiteUp()
 	#	$? = 0 : true
 	#	$? = 1 : false
 
-	ConfirmVarIsDefined 1 "${1:-}" "$e_nourl" || return
+	ConfirmIsVarDefined 1 "${1:-}" "$e_nourl" || return
 
 	local -i n
 	local a
 
 	a=$(/usr/bin/cut -d'/' -f3 <<< "$1" | /usr/bin/cut -d':' -f1)
 
-	ConfirmVarIsDefined a "${a:-}" "$e_nourl" || return
+	ConfirmIsVarDefined a "${a:-}" "$e_nourl" || return
 
 	for (( n = 0; n <= 2; n++ )); do
 		/bin/ping -c 1 -w 1 "$a" && return 0
@@ -20211,7 +20220,7 @@ GetCertStartDateEpoch()
 
 	[[ -n ${1:-} ]] || return
 
-	/usr/bin/openssl x509 -startdate -noout <<< "$1" | /usr/bin/cut -d= -f2- | /bin/date -f - +%s
+	/usr/bin/openssl x509 -startdate -noout <<< "$1" | /usr/bin/cut -d= -f2- | $c_date -f - +%s
 
 	}
 
@@ -20226,7 +20235,7 @@ GetCertEndDateEpoch()
 
 	[[ -n ${1:-} ]] || return
 
-	/usr/bin/openssl x509 -enddate -noout <<< "$1" | /usr/bin/cut -d= -f2- | /bin/date -f - +%s
+	/usr/bin/openssl x509 -enddate -noout <<< "$1" | /usr/bin/cut -d= -f2- | $c_date -f - +%s
 
 	}
 
@@ -20243,7 +20252,7 @@ GetCertIssuer()
 
 	# NOTE: `openssl` v3.0.20 (QTS 5.2.11) returns elements with whitespace either side of '=', `openssl` v3.5.7 (QTS 6.1.0) does not.
 
-	/usr/bin/openssl x509 -issuer -noout <<< "$1" | /bin/sed -n 's/.*O[[:space:]]=[[:space:]]\([^,]*\).*/\1/p;s/.*O=\([^,]*\).*/\1/p'
+	/usr/bin/openssl x509 -issuer -noout <<< "$1" | $c_sed -n 's/.*O[[:space:]]=[[:space:]]\([^,]*\).*/\1/p;s/.*O=\([^,]*\).*/\1/p'
 
 	}
 
