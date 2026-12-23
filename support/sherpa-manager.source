@@ -761,18 +761,19 @@ CreateCmdLinks()
 
 	# Create command symlinks.
 
-	local a
+	local bin_path
+
+	bin_path=$(GetQpkgInstalledPath sherpa)/bin
+
+	[[ -d $bin_path ]] || return
+
 	local awk_pathfile
 	local gawk_pathfile
 
-	a=$(GetQpkgInstalledPath sherpa)/bin
-
-	[[ -d $a ]] || return
-
 	# An exception for `gawk` -> `awk`.
 
-	awk_pathfile=$a/awk
-	gawk_pathfile=$a/gwk
+	awk_pathfile=$bin_path/awk
+	gawk_pathfile=$bin_path/gawk
 
 	[[ -e $gawk_pathfile && ! -e $awk_pathfile ]] && /bin/ln -sf $gawk_pathfile $awk_pathfile
 
