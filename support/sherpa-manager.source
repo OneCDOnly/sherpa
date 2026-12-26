@@ -11802,11 +11802,6 @@ _QPKG:install_()
 	if (( z == 0 || z == 10 )); then	# '0' or '10' from a QPKG install/reinstall/upgrade is OK, but also includes user-aborts.
 		SaveActionResultMetrics ok "v$(GetQpkgInstalledVer)"
 
-		if [[ $qpkg_name = sherpa ]]; then
-			SendParentCommand CreateCmdLinks
-			SendParentCommand SetCmds
-		fi
-
 		if [[ $qpkg_name = Entware ]]; then
 			SendParentCommand ModPathToEntware
 			PatchEntwareService
@@ -12120,6 +12115,11 @@ _QPKG:upgrade_()
 		SendPackageStateChange ISNTupgradable
 		SendParentCommand "QPKGs-ACupdate-to:Remove $qpkg_name"
 		IsQpkgDbCanClean && SendParentCommand "QPKGs-ACclean-to:Add $qpkg_name"
+
+		if [[ $qpkg_name = sherpa ]]; then
+			SendParentCommand CreateCmdLinks
+			SendParentCommand SetCmds
+		fi
 
 		current_ver=$(GetQpkgInstalledVer)
 
