@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-. $HOME/scripts/nas/sherpa/support/environment.sourced || exit
+source $HOME/scripts/nas/sherpa/support/environment.sourced || exit
 
 echo -n "building 'objects' file ... "
 

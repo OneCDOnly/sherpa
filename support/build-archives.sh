@@ -2,7 +2,7 @@
 
 # compiler for sherpa management archives.
 
-. $HOME/scripts/nas/sherpa/support/environment.sourced || exit
+source $HOME/scripts/nas/sherpa/support/environment.sourced || exit
 
 echo -n 'building archives ... '
 
