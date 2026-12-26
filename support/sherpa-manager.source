@@ -8357,6 +8357,7 @@ CheckEnv()
 	CheckSelfSigned
 	CheckIncompatibleQPKGs
 	CheckProblemEnabledQPKGs
+	CheckProhibitedQPKGs
 	CheckWebsitesUp
 	CheckSystemLoad
 	CheckOOM
@@ -8627,8 +8628,6 @@ CheckIncompatibleQPKGs()
 			if IsQpkgEnabled "$a"; then
 				ShowAsError "the '$a' QPKG is enabled. $(ShowAsTitleName) is incompatible with this package. Please consider stopping this QPKG in your App Center"
 				run_package_actions=false
-
-				FuncExit 1; return
 			fi
 		done
 	fi
@@ -8651,8 +8650,28 @@ CheckProblemEnabledQPKGs()
 		for a in "${r_base_qpkg_warnings[@]}"; do
 			if IsQpkgEnabled "$a"; then
 				ShowAsWarn "the '$a' QPKG is enabled. This may cause problems with $(ShowAsTitleName) applications. Please consider stopping this QPKG in your App Center"
+			fi
+		done
+	fi
 
-				FuncExit 1; return
+	FuncExit
+
+	}
+
+CheckProhibitedQPKGs()
+	{
+
+	# Inputs: (global)
+	#	$r_qpkg_names_prohibited[]
+
+	FuncInit
+
+	local a
+
+	if [[ -n ${r_qpkg_names_prohibited:-} ]]; then
+		for a in "${r_qpkg_names_prohibited[@]}"; do
+			if IsQpkgEnabled "$a"; then
+				ShowAsWarn "the '$a' QPKG is obsolete and MUST be migrated. $(ShowAsURL 'https://github.com/OneCDOnly/sherpa/discussions/321') "
 			fi
 		done
 	fi
@@ -15162,7 +15181,7 @@ IsOsOnline()
 IsOsStdKernelPageSize()
 	{
 
-	# Standard kernel page size for most QNAP NAS is 4kiB. Non-standard size is 32kiB (confirmed on the TS-431XeU, TS-431X3 & TS-1635, but there are other models).
+	# Standard kernel page size for most QNAP NAS is 4kiB. Non-standard size is 32kiB (confirmed on the TS-431XeU, TS-431X3 & TS-1635, but there are other models), and with some a64 having 64kiB kernel page sizes.
 	# https://www.qnap.com/en-us/how-to/faq/article/why-do-the-installed-third-party-containers-not-run-successfully-on-specific-32-bit-arm-devices
 
 	# Inputs: (global)
@@ -15170,7 +15189,7 @@ IsOsStdKernelPageSize()
 
 	SetOsKernelPageSize
 
-	[[ $r_kernel_page_size = 4kiB ]]
+	[[ $r_kernel_page_size = 4kiB ]] || [[ $r_kernel_page_size = 32kiB ]] || [[ $r_kernel_page_size = 64kiB ]]
 
 	}
 
@@ -16965,7 +16984,7 @@ AddPeriod()
 
 	[[ -n ${1:-} ]] || return
 
-	[[ ${1: -1} != ':' && ${1: -1} != '?' && ${1: -1} != '.' ]] && printf '%s.' "$1" || printf '%s' "$1"
+	[[ ${1: -1} != ':' && ${1: -1} != '?' && ${1: -1} != '.' && ${1: -1} != ' ' ]] && printf '%s.' "$1" || printf '%s' "$1"
 
 	}
 
