@@ -12116,6 +12116,11 @@ _QPKG:upgrade_()
 		SendParentCommand "QPKGs-ACupdate-to:Remove $qpkg_name"
 		IsQpkgDbCanClean && SendParentCommand "QPKGs-ACclean-to:Add $qpkg_name"
 
+		if [[ $qpkg_name = sherpa ]]; then
+			SendParentCommand CreateCmdLinks
+			SendParentCommand SetCmds
+		fi
+
 		current_ver=$(GetQpkgInstalledVer)
 
 		if [[ $current_ver = "$prev_ver" ]]; then
