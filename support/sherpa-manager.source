@@ -1753,13 +1753,15 @@ CheckTasks()
 			pips_install=true
 		fi
 
-		# Decide if specific IPKs should be uninstalled/downgraded.
+		# Update Entware package list.
 
 		log_pathfile=$r_log_path/ipks.$r_update_log_file
 
 		Executer "$c_opkg update" "$log_pathfile" log:failure-only	# TODO: limit this to no more than once per hour.
 
 		SetQpkgArch
+
+		# Decide if specific IPKs should be uninstalled/downgraded.
 
 #		case $r_nas_qpkg_arch in
 #			a41)
