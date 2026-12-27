@@ -1604,7 +1604,7 @@ DebugLogEnv()
 	# NOTE: Screen version 4.00.03: `-ls` returns false, even if screens were found.
 	# Screen version 4.09.01 (GNU) 20-Aug-23: `-ls` returns true.
 
-	Executer "SCREENDIR=$r_screen_socket_path $c_screen -ls; true" "$r_screen_sessions_output_pathfile" '' 1 | $c_sed "$r_regex_process_screen_sessions"
+	Executer "SCREENDIR=$r_screen_socket_path $c_screen -ls" "$r_screen_sessions_output_pathfile" '' 1 | $c_sed "$r_regex_process_screen_sessions"
 	DebugInfoMinSepr
 
 	if ($c_free --human --total &> /dev/null); then
@@ -1616,7 +1616,13 @@ DebugLogEnv()
 	fi
 
 	DebugInfoMinSepr
-	Executer "! $c_grep -iE 'out of memory|oom-killer' /mnt/HDA_ROOT/.logs/kmsg" "$r_oom_log_pathfile" '' 1
+
+	if (echo a | $c_grep --ignore-case --extended-regexp a &> /dev/null); then
+		Executer "! $c_grep --ignore-case --extended-regexp 'out of memory|oom-killer' /mnt/HDA_ROOT/.logs/kmsg" "$r_oom_log_pathfile" '' 1
+	else
+		Executer "! $c_grep -iE 'out of memory|oom-killer' /mnt/HDA_ROOT/.logs/kmsg" "$r_oom_log_pathfile" '' 1
+	fi
+
 	DebugInfoMinSepr
 
 	if [[ $useropt_show_aboutall = true ]]; then
