@@ -1601,8 +1601,10 @@ DebugLogEnv()
 
 	DebugInfoMinSepr
 
-	# NOTE: Screen version 4.00.03: `-ls` returns false, even if screens were found.
-	# Screen version 4.09.01 (GNU) 20-Aug-23: `-ls` returns true.
+	# NOTE: `screen` observational notes:
+	#	v4.0.3 (aka v4.00.03) (FAU) 23-Oct-06: `-ls` returns false, even if screens were found.
+	#	v4.9.1 (aka v4.09.01) (GNU) 20-Aug-23: `-ls` returns true.
+	#	v5.0.4 (GNU): `-ls` shows detached v4.0.3 sessions as 'remote or dead'.
 
 	Executer "SCREENDIR=$r_screen_socket_path $c_screen -ls" "$r_screen_sessions_output_pathfile" '' 1 | $c_sed "$r_regex_process_screen_sessions"
 	DebugInfoMinSepr
