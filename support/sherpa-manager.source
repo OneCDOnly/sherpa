@@ -48,10 +48,10 @@ Init()
 	ClaimLockfile || return
 	StartScriptTimer
 	SetTraps
-	HideCursor
-	HideKeystrokes
 	CreateCmdLinks
 	SetCmds
+	HideCursor
+	HideKeystrokes
 	PrepareConsts
 	PrepareDefaults
 
@@ -809,7 +809,7 @@ SetCmds()
 	# Don't include QNAP external commands (only one copy of these anyway): qpkg_cli, qpkg_service, getcfg, hal_app, rmcfg, setcfg
 	# Don't include external commands (OS versions are OK): openssl, python2
 
-	cmds=(7z awk basename curl date dd df dirname du find free grep ldd less md5sum more nice ping ps readlink renice screen sed sha1sum sort stat tar tee timeout uname unzip wc)
+	cmds=(7z awk basename curl date dd df dirname du find free grep ldd less md5sum more nice ping ps readlink renice screen sed sha1sum sort stat stty tar tee timeout tput uname unzip wc)
 
 	# Command assignment order-of-preference: QPKG GNU -> Entware GNU -> OS -> user.
 
@@ -7753,14 +7753,14 @@ DisplayFileInViewport()
 
 	report_pathfile=$1
 
-	shift															# Shift arguments one position to the left.
+	shift		# Shift arguments one position to the left.
 
 	a_b=("${@:-}")
 	headers=false
 	linenumbers=false
 	linewrap=false
 	options=''
-	r_prompt=' File viewer\: use arrow-keys to scroll up-down & left-right, press Q to quit '
+	r_prompt=' Log viewer\: use arrow-keys to scroll up-down & left-right, press Q to quit '
 	scrolltoend=false
 
 	local -r r_prompt
@@ -16304,9 +16304,9 @@ UpdateSessionRows()
 	a=''
 
 	if IsInTerminal; then
-		if a=$(stty size); then
+		if a=$($c_stty size); then
 			sess_rows=${a% *}
-		elif a=$(tput lines); then
+		elif a=$($c_tput lines); then
 			sess_rows=$a
 		fi
 	fi
@@ -16326,9 +16326,9 @@ UpdateSessionColumns()
 	a=''
 
 	if IsInTerminal; then
-		if a=$(stty size); then
+		if a=$($c_stty size); then
 			sess_columns=${a#* }
-		elif a=$(tput cols); then
+		elif a=$($c_tput cols); then
 			sess_columns=$a
 		fi
 	fi
@@ -19564,14 +19564,14 @@ HideKeystrokes()
 	# Inputs: (global)
 	#	$useropt_verbose
 
-	[[ ${useropt_verbose:=false} = false ]] && IsInTerminal && /usr/bin/which stty && stty '-echo'
+	[[ ${useropt_verbose:=false} = false ]] && IsInTerminal && $c_stty '-echo'
 
-	} &> /dev/null
+	} #&> /dev/null
 
 ShowKeystrokes()
 	{
 
-	IsInTerminal && /usr/bin/which stty && stty 'echo'
+	IsInTerminal && $c_stty 'echo'
 
 	} &> /dev/null
 
