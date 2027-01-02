@@ -1,6 +1,6 @@
 #!/bin/bash
 
-set -o nounset -o pipefail
+set -o nounset
 [[ -L /dev/fd ]] || ln -fns /proc/self/fd /dev/fd		# KLUDGE: `/dev/fd` isn't always created by QTS.
 
 IsOsOk()
