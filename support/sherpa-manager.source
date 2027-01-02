@@ -16235,11 +16235,11 @@ IsVarDefined()
 	} &> /dev/null
 
 #IsNtVarDefined()
-# 	{
+#	{
 #
-# 	! IsVarDefined ${1:-}
+#	! IsVarDefined ${1:-}
 #
-# 	}
+#	}
 
 IsHaveSingleQuote()
 	{
@@ -20176,11 +20176,11 @@ PrepareSignedCertDetails()
 	}
 
 #PrintCertValidStatus()
-# 	{
+#	{
 #
-# 	IsQpkgDbCertValid && printf yes || printf no
+#	IsQpkgDbCertValid && printf yes || printf no
 #
-# 	}
+#	}
 
 IsQpkgDbCertValid()
 	{
