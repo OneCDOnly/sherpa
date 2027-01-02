@@ -17,13 +17,10 @@ case ${response:0:1} in
 esac
 
 cd "$support_path" || exit
-
 	./build-all.sh || exit
-
 	./commit.sh 'update: archives - pre-merge' || exit
 
 cd "$root_path" || exit
-
 	git checkout "$stable_branch" || exit
 	git merge --no-ff -m "merge: from \`$unstable_branch\` into \`$stable_branch\`" "$unstable_branch" && git push || exit
 	git tag "$release_tag"
