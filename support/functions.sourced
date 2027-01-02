@@ -327,7 +327,7 @@ ConvertSecondsToDatecode()
 		return 1
 	fi
 
-	/bin/date -d @"$a" '+%y%m%d'
+	date -d @"$a" '+%y%m%d'
 
 	} 2> /dev/null
 
